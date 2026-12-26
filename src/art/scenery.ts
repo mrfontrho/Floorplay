@@ -18,7 +18,7 @@ export function city(hour: Hour, layer: 0 | 1 | 2): string {
   return s;
 }
 export const cloud = (hour: Hour) => { const c = SKY[hour].cloud; return O(26, 26, 14, c) + O(46, 20, 18, c) + O(66, 26, 13, c) + R(14, 26, 64, 14, c, 7); };
-export const sun = (hour: Hour) => (hour === 'night' ? O(30, 30, 20, '#FFF1C9') + O(38, 25, 17, '#2A1F5C') : O(30, 30, 28, '#FFF1C9', { opacity: 0.35 }) + O(30, 30, 20, hour === 'day' ? '#FFE07A' : '#FFC27A'));
+export const sun = (hour: Hour) => (hour === 'night' ? O(28, 30, 28, '#FFF1C9', { opacity: 0.1 }) + P('M34 11A20 20 0 1 0 48 40A17 17 0 0 1 34 11Z', '#FFF1C9') : O(30, 30, 28, '#FFF1C9', { opacity: 0.35 }) + O(30, 30, 20, hour === 'day' ? '#FFE07A' : '#FFC27A'));
 /** 480 wide, 100 tall; the pavement starts at y = 0. */
 export function street(hour: Hour): string {
   const t = SKY[hour];

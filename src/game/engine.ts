@@ -63,7 +63,7 @@ export function newGame(seed = 1, name = 'Floorplay Tower'): State {
     autoRent: false, tut: 0, earned: 0, best: 0, seen: 0, starDays: [0, 0], asked: {},
   };
   const lena = makeUnit(s, 'studio', 0, 5);
-  Object.assign(lena, { ten: true, look: 1, name: 'Lena Ortiz' });
+  Object.assign(lena, { ten: true, look: 1, name: 'Lena Ortiz', days: 30 });
   s.units.push(lena);
   refresh(s);
   return s;

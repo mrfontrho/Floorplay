@@ -5,7 +5,7 @@
 import type { UnitType } from '../game/data';
 import { UNITS } from '../game/data';
 import { C, ROOM, SLOT, FLOOR, type Hour } from './tokens';
-import { G, R, picture, type Setting } from './kit';
+import { G, O, P, R, picture, type Setting } from './kit';
 import { kid, man } from './people';
 import { corner, family, pent, studio } from './rooms/homes';
 import { bigoffice, office } from './rooms/offices';
@@ -74,8 +74,14 @@ export type IconName = keyof typeof I;
 export const icon = (name: IconName, color: string = C.ink) => picture(28, 28, () => I[name](14, 14, color), {}, '-1 -1 30 30');
 export const coinIcon = () => picture(20, 20, () => coin(10, 10, 9));
 export const starIcon = (on = true) => picture(20, 20, () => star(10, 10.5, 7.6, on ? C.gold : '#CDBFD2'));
+/** Shown in the corner of a Regular's room. */
+export const heartBadge = () => picture(12, 12, () => O(6, 6, 6, C.ink) + P('M6 9.6C1.6 6.600 2.400 3 4.400 3Q5.600 3 6 4.200Q6.400 3 7.600 3C9.600 3 10.400 6.600 6 9.600Z', C.gold));
 export const faceIcon = (m: Mood) => picture(24, 24, () => face(12, 12, 9.4, m));
 export const pinIcon = (name: IconName | 'coin', fill: string = C.gold) => picture(34, 44, () => pin(16, 41, name === 'coin' ? coin(0, -20, 9) : I[name](0, -20, C.ink, 0.72), fill));
+/** Bo, the doorkeeper who gives the tips. */
+export const doorkeeper = () => picture(40, 40, () => R(0, 0, 40, 40, '#FFE3A8', 20) + G(20, 54, man(0, 0, { z: 1.5, s: 2, h: 'cap', hc: C.frame, t: C.frame })));
+/** The people drawn into the four studio versions, so their portraits match. */
+const FIRST = [{ s: 0, h: 'bob', hc: '#C8502B', t: C.frame }, { s: 1, h: 'afro', hc: '#2D1B3F', t: C.gold }, { s: 3, h: 'bun', hc: '#2D1B3F', t: C.frame }, { s: 5, h: 'bob', hc: '#2D1B3F', t: C.gold }];
 /** A close-up of a tenant for lists and cards. */
 export const portrait = (look: number, home = true) =>
-  picture(40, 40, () => R(0, 0, 40, 40, home ? '#FBE0E6' : '#D5EEF0', 20) + G(20, 52, man(0, 0, { z: 1.5, s: 0, h: 'bob', hc: '#A8452A', t: C.gold })), { people: look < 2 ? 0 : 1 + (look % 40) });
+  picture(40, 40, () => R(0, 0, 40, 40, home ? '#FBE0E6' : '#D5EEF0', 20) + G(20, 52, man(0, 0, { z: 1.5, ...FIRST[look % 4] })), { people: look < 4 ? 0 : 1 + (look % 40) });

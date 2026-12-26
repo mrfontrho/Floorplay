@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Floorplay",
+  "short_name": "Floorplay",
+  "description": "Start with one floor and one tenant. Grow it into a 30-floor tower.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#5ec3d6",
+  "theme_color": "#5ec3d6",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
