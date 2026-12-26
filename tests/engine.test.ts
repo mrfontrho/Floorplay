@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as G from '../src/game/engine';
+import { check, play } from '../scripts/bot';
+import { floorCost, widenCost } from '../src/game/data';
+
+const near = (a: number, b: number, d = 0.6) => assert.ok(Math.abs(a - b) <= d, `${a} should be about ${b}`);
+/** The mid-game tower from the plan: 7 floors, 9 wide, 2 stars. */
+function mid() {
+  const s = G.newGame(1);
+  Object.assign(s, { star: 2, w: 9, floors: 7, clean: 96, repair: 76, units: [], cash: 6840 });
+  const D: [number, [Parameters<typeof G.makeUnit>[1], number, number][]][] = [
+    [1, [['cafe', 1, 1.2], ['shop', 6, 1.2], ['laundry', 8, 1]]], [2, [['office', 1, 1.2], ['shop', 5, 1.2]]],
+    [3, [['office', 1, 1.2], ['studio', 5, 1.1], ['family', 7, 1.1]]], [4, [['family', 1, 1.1], ['laundry', 5, 1], ['family', 7, 1.1]]],
+    [5, [['family', 1, 1.1], ['studio', 5, 1.1], ['lounge', 7, 1]]], [6, [['family', 1, 1.1], ['studio', 5, 1.1], ['family', 7, 1.1]]],
+    [7, [['family', 1, 1.1], ['studio', 5, 1.1], ['studio', 7, 1.1]]]];
+  for (const [f, l] of D) for (const [t, x, r] of l) { const u = G.makeUnit(s, t, f - 1, x - 1); u.rent = r; u.ten = true; s.units.push(u); }
+  s.units.at(-1)!.ten = false;
+  s.shafts.push({ id: 99, x: 3, lo: 1, hi: 6, built: 6, level: 1, load: 0 });
+  s.staff.cleaner = 1; s.staff.tech = 1;
+  G.refresh(s); check(s);
+  return s;
+}
+
+test('day one matches the plan: $4,000, +$41 a day, Lena at 61, then 79 with a shop', () => {
+  const s = G.newGame();
+  assert.equal(s.cash, 4000); assert.equal(s.floors, 1); assert.equal(s.w, 7);
+  near(G.money(s).net, 41); near(s.units[0].H, 61, 1);
+  assert.ok(G.build(s, 'shop', 0, 0).ok); near(s.units[0].H, 79, 1);
+});
+test('prices from the plan', () => {
+  assert.equal(floorCost(2, 7), 600); assert.equal(floorCost(8, 9), 1960); assert.equal(floorCost(16, 11), 8420); assert.equal(floorCost(30, 14), 96550);
+  assert.equal(widenCost(7, 8), 2880); assert.equal(widenCost(9, 12), 11000); assert.equal(widenCost(11, 15), 42500);
+});
+test('the Okafor rent example: 82 happy at market, leaves at 130%', () => {
+  const s = mid(), u = s.units.find((q) => q.t === 'family' && q.f === 3 && q.x === 0)!;
+  near(G.market(s, u), 128, 1); near(u.S, 82, 2);
+  assert.match(G.outcome(s, u, 1.3).text, /Leaves in about 1\d days/);
+  assert.equal(G.outcome(s, u, 1.2).tone, 'ok'); assert.equal(G.outcome(s, u, 1.1).tone, 'good');
+});
+test('nothing overlaps and the front door stays open', () => {
+  const s = G.newGame();
+  assert.equal(G.build(s, 'shop', 0, 2).ok, false); assert.equal(G.build(s, 'studio', 0, 5).ok, false);
+  s.cash = 1e6; G.addFloor(s);
+  assert.ok(G.addShaft(s, 3).ok); assert.equal(G.addShaft(s, 4).ok, false);
+});
+test('four elevators at most, and units in the way are moved', () => {
+  const s = G.newGame(); s.cash = 1e6; s.star = 5; s.w = 14;
+  for (let i = 0; i < 5; i++) G.addFloor(s);
+  G.build(s, 'studio', 2, 5); const id = s.units.at(-1)!.id;
+  for (const x of [4, 5, 6, 7]) assert.ok(G.addShaft(s, x).ok);
+  assert.equal(G.addShaft(s, 9).ok, false); assert.ok(s.units.some((u) => u.id === id)); check(s);
+});
+test('elevator capacity table', () => {
+  const h = (lo: number, hi: number, level: number) => Math.round(G.capacity({ id: 0, x: 0, lo: lo - 1, hi: hi - 1, built: 0, level, load: 0 }));
+  assert.equal(h(2, 7, 1), 20); assert.equal(h(23, 30, 3), 29); assert.equal(h(2, 30, 3), 18);
+});
+test('height and width stay behind their stars', () => {
+  const s = G.newGame(); s.cash = 1e9;
+  for (let i = 0; i < 10; i++) G.addFloor(s);
+  assert.equal(s.floors, 5); assert.equal(G.widen(s).ok, false);
+  s.star = 6; for (let i = 0; i < 40; i++) G.addFloor(s); for (let i = 0; i < 9; i++) G.widen(s);
+  assert.equal(s.floors, 30); assert.equal(s.w, 14);
+});
+test('debt leads to a rescue, never a dead end', () => {
+  const s = G.newGame(); s.cash = -3000; s.staff.tech = 2;
+  const news = Array.from({ length: 6 }, () => G.endDay(s)).flat();
+  assert.ok(news.some((n) => n.k === 'rescue')); assert.ok(s.cash > 0); assert.ok(s.loan > 0 && s.loan <= 5000);
+});
+test('time away pays half profit, is capped at 8 hours, and never costs money', () => {
+  const s = mid(), net = G.money(s).net;
+  near(G.away(s, 240).amount, net * 4, 1); assert.equal(G.away(s, 6000).minutes, 480);
+  s.staff.mgr = 1; assert.equal(G.away(s, 6000).minutes, 720);
+  s.staff.cleaner = 90; assert.equal(G.away(s, 600).amount, 0); assert.equal(G.away(s, -50).amount, 0);
+});
+test('a rent stays fixed for three days', () => {
+  const s = G.newGame(), u = s.units[0];
+  assert.ok(G.setRent(s, u, 1.1, false).ok); assert.equal(G.setRent(s, u, 1.2, false).ok, false);
+  for (let i = 0; i < 3; i++) G.endDay(s); assert.ok(G.setRent(s, u, 1.2, false).ok);
+});
+test('a save survives a round trip and plays on identically', () => {
+  const a = play({ days: 40 }), b = JSON.parse(JSON.stringify(a)) as G.State;
+  for (let i = 0; i < 12; i++) { G.quarter(a); G.quarter(b); G.endDay(a); G.endDay(b); }
+  assert.deepEqual(a, b);
+});
+test('every event can be answered both ways', () => {
+  for (const kind of ['fair', 'party', 'cold', 'lift', 'critic', 'favor'] as const) for (const yes of [true, false]) {
+    const s = mid(); s.day = 20; s.event = { kind, day: 20, unit: s.units[4].id, near: [s.units[5].id], cost: 50, prize: 300 };
+    assert.ok(G.answerEvent(s, yes)); assert.equal(s.event, null);
+    for (let i = 0; i < 4; i++) G.endDay(s); check(s);
+  }
+});
+test('a sensible landlord earns a second star in about three weeks of game days', () => {
+  const s = play({ days: 45 }); assert.ok(s.star >= 2); assert.ok(s.starDays[2] <= 35);
+});

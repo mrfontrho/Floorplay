@@ -1,0 +1,28 @@
+{
+  "name": "floorplay",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Floorplay: a phone tower-building and landlord game. Installable, offline, free.",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "balance": "tsx scripts/balance.ts",
+    "icons": "tsx scripts/make-icons.ts",
+    "shots": "tsx scripts/shots.ts"
+  },
+  "devDependencies": {
+    "@fontsource/londrina-solid": "^6.0.0",
+    "@fontsource/rubik": "^6.0.0",
+    "@types/node": "^22.15.3",
+    "tsx": "4.19.4",
+    "typescript": "5.8.3",
+    "vite": "6.3.5"
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4"
+  }
+}

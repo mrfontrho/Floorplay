@@ -1,0 +1,81 @@
+/**
+ * Everything the game is allowed to ask the artwork for.
+ * Redraw anything behind these functions; keep their names, sizes and arguments and the game will pick it up.
+ */
+import type { UnitType } from '../game/data';
+import { UNITS } from '../game/data';
+import { C, ROOM, SLOT, FLOOR, type Hour } from './tokens';
+import { G, R, picture, type Setting } from './kit';
+import { kid, man } from './people';
+import { corner, family, pent, studio } from './rooms/homes';
+import { bigoffice, office } from './rooms/offices';
+import { cafe, cinema, rest, shop } from './rooms/shops';
+import { gym, laundry, lounge } from './rooms/comfort';
+import { boxes, closet, door1, door2, empty, leak, night } from './rooms/other';
+import { crane, garden, roof, stairs } from './exterior';
+import { car, cell } from './shaft';
+import { block, city, cloud, street, sun } from './scenery';
+import { cleaner, desk, fault, manager, mess, tech } from './workers';
+import { I, coin, face, pin, star, type Mood } from './icons';
+
+export { C, SKY, SLOT, FLOOR, ROOM, TIME, type Hour } from './tokens';
+export type { Mood } from './icons';
+
+/** Rooms by type. The number is which decoration to use; each entry says how many it has. */
+export const ROOMS: Record<UnitType, { draw: (version: number) => string; versions: number }> = {
+  studio: { draw: studio, versions: 4 }, family: { draw: family, versions: 4 }, corner: { draw: corner, versions: 2 }, pent: { draw: pent, versions: 1 },
+  office: { draw: office, versions: 3 }, bigoffice: { draw: bigoffice, versions: 3 },
+  shop: { draw: shop, versions: 4 }, cafe: { draw: cafe, versions: 1 }, rest: { draw: rest, versions: 1 }, cinema: { draw: cinema, versions: 1 },
+  laundry: { draw: laundry, versions: 1 }, lounge: { draw: lounge, versions: 1 }, gym: { draw: gym, versions: 1 },
+};
+export interface RoomOptions extends Setting {
+  look?: number;
+  /** At night: are the lights on? */
+  lit?: boolean;
+  forRent?: boolean; boxes?: boolean; leak?: boolean;
+}
+export function room(t: UnitType, o: RoomOptions = {}): string {
+  const w = UNITS[t].slots * SLOT, r = ROOMS[t], look = o.look ?? 0;
+  return picture(w, ROOM, () => {
+    let s = o.forRent ? (t === 'shop' || t === 'cafe' || t === 'rest' || t === 'cinema' ? r.draw(look % r.versions) + R(0, 0, w, ROOM, '#D8C3B4', 0, { opacity: 0.55 }) : empty(w)) : r.draw(look % r.versions);
+    if (o.boxes) s += boxes(w - 14, w > 60 ? 3 : 2);
+    if (o.leak) s += leak(w * 0.4);
+    if (o.night) s += night(w, !!o.lit);
+    return s;
+  }, { ...o, empty: o.empty || o.forRent, people: look < 4 ? 0 : 1 + (look % 40) });
+}
+export const door = (slots: 1 | 2, o: Setting = {}) => picture(slots * SLOT, ROOM, () => (slots === 2 ? door2() : door1()) + (o.night ? night(slots * SLOT, true) : ''), o);
+export const closetRoom = (o: Setting = {}) => picture(SLOT, ROOM, () => closet() + (o.night ? night(SLOT, false) : ''), o);
+export const emptyRoom = (slots: number, o: Setting = {}) => picture(slots * SLOT, ROOM, () => empty(slots * SLOT) + (o.night ? night(slots * SLOT, false) : ''), o);
+export const shaftCell = (kind: 'bay' | 'skip') => picture(SLOT, FLOOR, () => cell(kind));
+/** An elevator car with 0 to 3 passengers. */
+export const cabin = (riders: number, o: Setting = {}) =>
+  picture(SLOT, FLOOR, () => car(Array.from({ length: riders }, (_, i) => man([14, 9, 19][i], 55.5, { s: i + 1, h: ['short', 'bun', 'afro'][i], hc: C.ink, t: [C.frame, C.teal, C.violet][i], b: C.ink, z: riders > 1 ? 0.86 : 1 })).join('')), o);
+/** Roof line with the elevator huts. The picture is 24 wider than the tower and 74 tall; the roof slab sits at the bottom. */
+export const roofTop = (slots: number, huts: number[], tank: number | null, hasGarden: boolean, o: Setting = {}) =>
+  picture(slots * SLOT + 24, 74, () => roof(12, 72, { slots, shafts: huts, tank }) + (hasGarden ? G(0, 72, garden(12 + 24, 12 + slots * SLOT - 24, huts.length ? 12 + (Math.max(...huts) + 3.4) * SLOT : undefined)) : ''), o);
+/** Outside stairs for floors 1 to 4, `flights` floors tall, 30 wide, drawn so x = 30 touches the wall. */
+export const outsideStairs = (flights: number) => picture(30, flights * FLOOR + 20, () => G(30, 0, stairs(flights * FLOOR + 20, flights)));
+export const towerCrane = (jib: number, height: number) => { const h = Math.round(height / 18) * 18; return picture(jib + 50, h + 40, () => crane(34, h + 40, jib, h)); };
+export const skyline = (hour: Hour, layer: 0 | 1 | 2) => picture(480, 260, () => city(hour, layer));
+export const cloudArt = (hour: Hour) => picture(92, 50, () => cloud(hour));
+export const sunArt = (hour: Hour) => picture(60, 60, () => sun(hour));
+export const streetArt = (hour: Hour) => picture(480, 100, () => street(hour));
+export const neighbors = (side: 1 | -1, o: Setting = {}) => picture(300, 170, () => G(0, 10, block(side)), o);
+
+export type Walker = 'cleaner' | 'tech' | 'desk' | 'mgr' | 'visitor' | 'child';
+export const WALKER_W = 34, WALKER_H = 36;
+/** A person seen on the street or at work, feet at the bottom middle. */
+export const walker = (kind: Walker, look = 0, step: 0 | 1 = 0) =>
+  picture(WALKER_W, WALKER_H, () => G(15, 35, kind === 'cleaner' ? cleaner() : kind === 'tech' ? tech() : kind === 'desk' ? desk() : kind === 'mgr' ? manager() : (kind === 'child' ? kid : man)(0, 0, { pose: step ? 'walk' : 'stand' })), { people: look + 1 });
+export const job = (kind: 'clean' | 'repair') => picture(34, 30, () => G(17, 29, kind === 'clean' ? mess() : fault()));
+
+export type IconName = keyof typeof I;
+export const icon = (name: IconName, color: string = C.ink) => picture(28, 28, () => I[name](14, 14, color), {}, '-1 -1 30 30');
+export const coinIcon = () => picture(20, 20, () => coin(10, 10, 9));
+export const starIcon = (on = true) => picture(20, 20, () => star(10, 10.5, 7.6, on ? C.gold : '#CDBFD2'));
+export const faceIcon = (m: Mood) => picture(24, 24, () => face(12, 12, 9.4, m));
+export const pinIcon = (name: IconName | 'coin', fill: string = C.gold) => picture(34, 44, () => pin(16, 41, name === 'coin' ? coin(0, -20, 9) : I[name](0, -20, C.ink, 0.72), fill));
+/** A close-up of a tenant for lists and cards. */
+export const portrait = (look: number, home = true) =>
+  picture(40, 40, () => R(0, 0, 40, 40, home ? '#FBE0E6' : '#D5EEF0', 20) + G(20, 52, man(0, 0, { z: 1.5, s: 0, h: 'bob', hc: '#A8452A', t: C.gold })), { people: look < 2 ? 0 : 1 + (look % 40) });
