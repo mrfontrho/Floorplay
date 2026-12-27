@@ -9,7 +9,7 @@ export function listen(el: HTMLCanvasElement) {
   el.addEventListener('pointerdown', (e) => {
     sound.wake(); try { el.setPointerCapture(e.pointerId); } catch { /* synthetic event */ }
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.size === 1) { moved = 0; sx = e.clientX; sy = e.clientY; app.held = true; cam().stop(); lastT = e.timeStamp; }
+    if (pts.size === 1) { moved = 0; sx = e.clientX; sy = e.clientY; app.dragging = true; cam().stop(); lastT = e.timeStamp; }
     if (pts.size === 2) { const [a, b] = [...pts.values()]; gap = Math.hypot(a.x - b.x, a.y - b.y); moved = 99; app.view.pinching = true; }
   });
   el.addEventListener('pointermove', (e) => {
@@ -27,7 +27,7 @@ export function listen(el: HTMLCanvasElement) {
     if (!pts.delete(e.pointerId)) return;
     if (pts.size < 2 && app.view.pinching) { app.view.pinching = false; app.redraw(); }
     if (pts.size) { cam().vx = cam().vy = 0; return; }
-    app.held = false;
+    app.dragging = false;
     if (e.timeStamp - lastT > 80) cam().vx = cam().vy = 0;
     if (e.type === 'pointercancel' || moved > 7) return;
     cam().vx = cam().vy = 0;

@@ -197,7 +197,7 @@ All targets must hold for 3 days in a row. Stars are never taken away.
 
 ## 10. Time, closing the app, and debt
 
-- **A day is 30 seconds** at 1x, 15 at 2x and 7.5 at 4x (it was 60, 30 and 15 before play feedback). Controls: **pause, 1x, 2x, 4x**. Building and open sheets pause time.
+- **A day is 30 seconds** at 1x, 15 at 2x and 7.5 at 4x (it was 60, 30 and 15 before play feedback). Controls: **pause, 1x, 2x, 4x**. Time keeps running while you build, move a unit or change an elevator. Other open sheets and cards pause it.
 - Each day has morning and evening rushes. Rent and wages settle each morning.
 - **While closed, only income runs.** The tower earns one day per 30 real minutes at **50% of daily profit**, for up to 8 hours. A Manager makes that **75% for up to 12 hours**.
 - **Why it is fair:** nobody moves out, nothing gets dirty, no events occur, and stars do not progress. If the tower is losing money, closed time counts as $0. If the phone's clock goes backwards, it also counts as $0. There are no streaks.

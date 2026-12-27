@@ -59,8 +59,12 @@ function list(): string {
   const s = app.s;
   return `<h2>${esc(s.name)}, floor by floor</h2><ul>${Array.from({ length: s.floors }, (_, i) => s.floors - 1 - i).map((f) => `<li>Floor ${f + 1}: ${s.units.filter((u) => u.f === f).sort((a, b) => a.x - b.x).map((u) => `<button data-do="unit:${u.id}">${UNITS[u.t].family === 'amenity' ? UNITS[u.t].name : u.ten ? `${esc(u.name)}, ${UNITS[u.t].name}, happiness ${Math.round(u.H)}` : `${UNITS[u.t].name}, for rent`}</button>`).join(' ') || 'nothing built'}</li>`).join('')}</ul>`;
 }
-let lastCard = '';
+let lastCard = '', touching = false, scrolled = 0, owed = false;
+/** A repaint caused by the clock waits while a finger is down or a row is scrolling, so no tap is lost. */
+const busy = () => touching || performance.now() - scrolled < 200;
 function paint() {
+  if (app.ticking && busy()) { owed = true; return; }
+  owed = false;
   track();
   document.documentElement.classList.toggle('large', prefs.large); document.documentElement.classList.toggle('calm', app.calm);
   put('top', top()); put('bottom', app.sheet || app.mode !== 'none' ? '' : bottom()); put('signs', signs()); put('views', views());
@@ -72,6 +76,7 @@ function paint() {
   app.redraw();
 }
 function frame() {
+  if (owed && !busy()) paint();
   if (app.toast && app.now() > app.toast.until) { app.toast = null; put('bubble', bubble()); }
   const v = app.view, s = app.s, cam = v.cam;
   const hook = document.getElementById('hook'), lot = document.getElementById('lot'), clock = document.getElementById('clock');
@@ -108,7 +113,7 @@ function run(what: string, el: HTMLElement) {
     case 'build': app.openBuild('home'); break;
     case 'views': case 'view': sound.play('tap'); app.sheet = null; app.placing = null; app.mode = k === 'views' ? 'happy' : (a as ViewMode); paint(); break;
     case 'viewoff': app.mode = 'none'; paint(); break;
-    case 'speed': sound.play('tap'); if (sh) { app.close(); break; } app.speed = app.speed === 0 ? 1 : app.speed === 1 ? 2 : app.speed === 2 ? 4 : 0; paint(); break;
+    case 'speed': sound.play('tap'); if (app.held) { if (sh) app.close(); break; } app.speed = app.speed === 0 ? 1 : app.speed === 1 ? 2 : app.speed === 2 ? 4 : 0; paint(); break;
     case 'addfloor': { const f = G.nextFloor(s); if (f.locked && !sh) app.say(`Floor ${s.floors + 1} opens at ${f.locked}. See Goals.`); else app.addFloor(); break; }
     case 'widensign': if (s.star < WIDEN_STAR[s.w]) app.say(`Your building can grow wider at ${WIDEN_STAR[s.w]} stars.`); else app.openBuild('lift', 'widen'); break;
     case 'widen': app.widen(); break;
@@ -186,6 +191,12 @@ export function mount(el: HTMLElement) {
   parts.sheet.setAttribute('role', 'dialog');
   parts.strip.innerHTML = '<div aria-hidden="true"><b></b><span><i></i></span><b>1</b></div><em></em>';
   root.addEventListener('click', (e) => { sound.wake(); const b = (e.target as Element).closest<HTMLElement>('[data-do]'); if (b && !(b as HTMLButtonElement).disabled) run(b.dataset.do!, b); });
+  for (const t of ['pointerdown', 'touchstart']) root.addEventListener(t, () => { touching = true; }, { capture: true, passive: true });
+  // The click comes just after the finger lifts, so let it land first. A scroll cancels the pointer but not the touch.
+  const lift = () => { setTimeout(() => { touching = false; }, 0); };
+  addEventListener('pointerup', lift, true); addEventListener('pointercancel', (e) => { if (e.pointerType !== 'touch') lift(); }, true);
+  for (const t of ['touchend', 'touchcancel']) addEventListener(t, (e) => { if (!(e as TouchEvent).touches.length) lift(); }, { capture: true, passive: true });
+  root.addEventListener('scroll', () => { scrolled = performance.now(); }, { capture: true, passive: true });
   root.addEventListener('focusin', (e) => { const t = e.target as HTMLElement; if (t.matches('input')) setTimeout(() => t.scrollIntoView({ block: 'center' }), 300); });
   root.addEventListener('change', (e) => { if ((e.target as HTMLElement).id === 'towername') keepName(); });
   // Swipe a sheet down to close it.

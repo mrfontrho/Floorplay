@@ -57,7 +57,11 @@ class App {
   }
   now = () => performance.now() / 1000;
   get calm() { return prefs.calm || this.calmOS.matches; }
-  get paused() { return this.speed === 0 || !!this.sheet || this.cards.length > 0 || !!this.placing; }
+  /** Reading screens and cards hold the clock. Building, moving and elevator menus let it run. */
+  get held() { const k = this.sheet?.k; return this.cards.length > 0 || (!!k && k !== 'build' && k !== 'move' && k !== 'lift'); }
+  get paused() { return this.speed === 0 || this.held; }
+  /** True while the clock, not the player, is changing things. */
+  ticking = false;
   redraw() { this.dirty = true; }
   scene(): Scene {
     const sh = this.sheet;
@@ -68,16 +72,16 @@ class App {
     requestAnimationFrame(this.loop);
     const now = ms / 1000, dt = this.last ? Math.min(0.1, now - this.last) : 0;
     this.last = now;
-    this.view.cam.step(dt, this.held, !!this.placing || !!this.sheet);
-    if (!this.paused) this.advance((dt * this.speed) / DAY_SECONDS);
+    this.view.cam.step(dt, this.dragging, !!this.placing || !!this.sheet);
+    if (!this.paused) { this.ticking = true; this.advance((dt * this.speed) / DAY_SECONDS); this.ticking = false; }
     // Full speed while something moves under a finger, half speed otherwise, to save battery.
-    const quick = this.held || this.view.busy || this.born.size > 0;
+    const quick = this.dragging || this.view.busy || this.born.size > 0;
     if (this.dirty || quick || now - this.lastDraw > (this.calm ? 0.25 : 0.03)) {
       this.view.draw(this.scene(), Math.min(0.1, now - this.lastDraw)); this.lastDraw = now; this.dirty = false; this.frameUI();
     }
     if (now - this.savedAt > 8) this.save(now);
   };
-  held = false;
+  dragging = false;
   save(now = this.now()) {
     this.savedAt = now;
     const ok = store(this.s);
@@ -91,7 +95,7 @@ class App {
       const edge = (Math.floor(s.t * 4 + 1e-6) + 1) / 4, step = Math.min(d, edge - s.t);
       s.t += step; d -= step;
       if (s.t < edge - 1e-6) break;
-      this.tell(G.quarter(s));
+      this.tell(G.quarter(s)); this.judge();
       if (edge >= 1) { s.t = 0; this.tell(G.endDay(s)); this.makeJobs(); if (this.cards.length) { this.paint(); return; } }
       this.paint();
     }
@@ -179,8 +183,13 @@ class App {
   }
   place(p: G.Spot) {
     const q = this.placing; if (!q) return;
-    q.at = p; const g = G.ghost(this.s, q.t, p.f, p.x, q.moving); q.good = UNITS[q.t].family === 'amenity' ? G.pleases(this.s, q.t, p.f, q.moving).length > 0 : g.H >= 60;
+    q.at = p; this.judge();
     this.keepFloor = p.f; this.view.cam.toFloor(p.f, 0.24); this.redraw();
+  }
+  /** Is the chosen space a good one? Asked again as time passes. */
+  private judge() {
+    const q = this.placing; if (!q?.at) return; const { f, x } = q.at;
+    q.good = UNITS[q.t].family === 'amenity' ? G.pleases(this.s, q.t, f, q.moving).length > 0 : G.ghost(this.s, q.t, f, x, q.moving).H >= 60;
   }
   shaftColumns(): number[] {
     const s = this.s, cost = (x: number) => { const p = G.planShaft(s, x); return p.inWay.length * 10 + Math.abs(x - s.w / 2 + 0.5) + (G.inDoor(x) ? -4 : 0); };
