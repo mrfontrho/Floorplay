@@ -1,5 +1,5 @@
 import { C } from '../tokens';
-import { G, L, O, P, R, shell } from '../kit';
+import { El, G, L, O, P, R, rad, shell } from '../kit';
 import { man } from '../people';
 import { ochair, win } from '../furniture';
 const strips = (w: number) => {
@@ -69,3 +69,13 @@ export const bigoffice = (v = 0) => {
     G(160, 58, R(-4, -18, 9, 18, '#FFF8EC', 1) + R(-3, -29, 7, 11, '#8ED9E6', 2) + R(-1, -12, 3, 2, C.frame))
   );
 };
+
+// The screen light sits above the room's night tint. Match deskRow spacing.
+export function standbyScreens(count: number) {
+  return Array.from({ length: count }, (_, i) => {
+    const x = 31 + i * 38;
+    return El(x, 34, 18, 16, rad('#00CEFF', 0.65)) +
+      R(x - 6, 30.5, 12, 7.6, '#11A9D8', 0.6, { stroke: '#82F8FF', 'stroke-width': 0.8 }) +
+      R(x - 4, 32, 5, 1, '#BFFFFF') + R(x - 4, 34, 8, 1, '#BFFFFF');
+  }).join('');
+}

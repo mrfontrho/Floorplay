@@ -84,7 +84,11 @@ export class TowerView {
     c.setTransform(k, 0, 0, k, this.dpr * (cam.w / 2 - cam.x * cam.z), this.dpr * (cam.h / 2 - cam.y * cam.z));
     const top = Math.max(0, Math.floor(-cam.wy(cam.h) / FLOOR) - 1), bottomRow = top, topRow = Math.min(s.floors - 1, Math.ceil(-cam.wy(0) / FLOOR) + 1);
     const nearGround = cam.wy(cam.h) > -330;
-    if (nearGround) this.street(night, dusk, W);
+    const time = sc.calm ? 0 : sc.now;
+    if (nearGround) {
+      this.street(night, dusk, W);
+      A.pavement(c, W, night, time);
+    }
     // building shadow and frame
     c.fillStyle = 'rgba(45,27,63,.16)';
     c.beginPath(); c.moveTo(W + 6, -s.floors * FLOOR + 12); c.lineTo(W + 16, -s.floors * FLOOR + 22); c.lineTo(W + 16, 0); c.lineTo(W + 6, 0); c.fill();
@@ -102,14 +106,27 @@ export class TowerView {
     // slabs over everything on a floor
     for (let f = bottomRow; f <= topRow; f++) {
       const y = -f * FLOOR - 6;
-      c.fillStyle = C.frame; c.fillRect(-6, y, W + 12, 6);
-      c.fillStyle = C.frameLight; c.fillRect(-6, y, W + 12, 1.3);
-      c.fillStyle = C.frameShade; c.fillRect(-6, y + 4.4, W + 12, 1.6);
+      this.fade('beam' + W, n => A.beam(W + 12, n), W + 12, 12, -6, y - 3, night);
+      for (const side of [0, 1]) {
+        const edge = side ? W : -6;
+        c.globalAlpha = night;
+        c.fillStyle = '#321439';
+        c.fillRect(edge, y - ROOM, 6, FLOOR);
+        c.fillStyle = side ? '#FF4598' : '#4ACAFD';
+        c.fillRect(edge + 2, y - ROOM, 1.6, FLOOR);
+        const seed = (f + 2 * side) % 5;
+        if (seed !== 1 && seed !== 3 && night < 1) {
+          c.globalAlpha = 1 - night;
+          this.img('rose' + seed, () => A.climbingRose(seed), 20, FLOOR, edge - 7, y - ROOM);
+        }
+        c.globalAlpha = 1;
+      }
     }
     for (const h of s.shafts) for (let f = Math.max(bottomRow, 1); f <= Math.min(topRow, h.built); f++) { c.fillStyle = f < h.lo || f > h.hi ? C.brickLine : C.shaft; c.fillRect(h.x * SLOT + 3.4, -f * FLOOR - 6, SLOT - 6.8, 6); }
     this.roof(s, night);
     this.staffing(sc, dt);
     if (nearGround) this.strollers(sc, dt, night);
+    A.weather(c, cam.wx(0), cam.wx(cam.w), cam.wy(0), Math.min(20, cam.wy(cam.h)), -s.floors * FLOOR, W, night, time);
     this.numbers(sc, bottomRow, topRow, W);
     if (sc.mode !== 'none') this.overlay(sc, bottomRow, topRow);
     if (sc.dim) { c.fillStyle = 'rgba(29,18,51,.5)'; c.fillRect(cam.wx(0), cam.wy(0), cam.w / cam.z, cam.h / cam.z); }
@@ -129,7 +146,7 @@ export class TowerView {
     const lift = -cam.y * cam.z;
     const sunX = cam.w * (0.14 + 0.72 * Math.min(1, t / 0.7)), sunY = 92 + 60 * Math.pow((t / 0.7 - 0.45) * 2, 2) + dusk * 90;
     place('sun', () => A.sunArt('day'), 60, 60, sunX - 40, sunY, 1.4, (1 - night) * (1 - dusk * 0.5)); if (dusk) place('sun2', () => A.sunArt('dusk'), 60, 60, sunX - 40, sunY, 1.4, dusk * (1 - night));
-    place('moon', () => A.sunArt('night'), 60, 60, cam.w * 0.72, 110, 1.1, night);
+    place('moon', () => A.sunArt('night'), 60, 60, cam.w - 81, 62, 1.05, night);
     for (let i = 0; i < 5; i++) {
       const span = cam.w + 160, x = ((i * 173 + now * (3 + i)) % span) - 110, y = 100 + ((i * 131 + lift * (0.1 + i * 0.03)) % Math.max(300, cam.h * 0.8));
       const k = 0.7 + (i % 3) * 0.28; place('cloud', () => A.cloudArt('day'), 92, 50, x, y, k, 0.9 * (1 - night)); place('cloudn', () => A.cloudArt('night'), 92, 50, x, y, k, 0.5 * night);
@@ -183,11 +200,23 @@ export class TowerView {
       if (born !== null) { c.save(); c.translate(x + w / 2, y + ROOM); const q = 1 - born; c.scale(1, 1 + Math.sin(q * Math.PI * 3) * 0.09 * born - born * 0.35); c.translate(-x - w / 2, -y - ROOM); }
       const ok = this.fade(`${key}|${frame}${night > 0.01 ? (lit ? 'L' : 'D') : ''}`, (n) => A.room(u.t, { look: u.look, night: n, lit, frame, forRent: empty, boxes: box, leak, empty: n && away && UNITS[u.t].family !== 'home' }), w, ROOM, x, y, night);
       if (!ok) { c.fillStyle = '#D8C3B4'; c.fillRect(x, y, w, ROOM); }
+      if (!empty && night < 1 && (u.id + f) % 3 !== 1) {
+        const shift = Math.sin((sc.calm ? 0.4 : s.t) * 5) * 0.27;
+        c.save();
+        c.translate(x, y);
+        c.beginPath(); c.rect(0, 0, w, ROOM); c.clip();
+        c.transform(1, 0, 0.55 + shift, 1, 0, 0);
+        c.globalAlpha = (1 - night) * 0.19;
+        c.fillStyle = '#FFF6A9';
+        c.fillRect(1, 0, 10, 50);
+        c.fillRect(14, 0, 6, 43);
+        c.restore();
+      }
       if (u.ren) { c.fillStyle = C.gold; c.fillRect(x + 1, y, w - 2, 2.2); }
       if (u.reg && u.ten) this.img('heart', () => A.heartBadge(), 12, 12, x + 4, y + 4);
       if (born !== null) c.restore();
       if (empty) this.forRent(u, x, y, w);
-      c.fillStyle = C.frame; if (u.x > 0) c.fillRect(x - 1.3, y, 2.6, ROOM); if (u.x + UNITS[u.t].slots < s.w) c.fillRect(x + w - 1.3, y, 2.6, ROOM);
+      c.fillStyle = mixHex('#AC5035', '#48214D', night); if (u.x > 0) c.fillRect(x - 1.3, y, 2.6, ROOM); if (u.x + UNITS[u.t].slots < s.w) c.fillRect(x + w - 1.3, y, 2.6, ROOM);
     }
     if (drop !== null) c.restore();
   }
@@ -259,6 +288,12 @@ export class TowerView {
       if (!sc.calm) p.x += p.dir * p.speed * dt * 1.6;
       if (p.x > sc.s.w * SLOT + 190) { p.dir = -1; p.look = Math.floor(Math.random() * 36); } if (p.x < -190) { p.dir = 1; p.look = Math.floor(Math.random() * 36); }
       this.person(p, 19 + (p.look % 3), sc.now, sc.calm);
+      if (night > 0) {
+        const pink = p.look % 2 === 0;
+        this.ctx.globalAlpha = night;
+        this.img('umbrella' + pink, () => A.umbrella(pink), 26, 23, p.x - 13, p.kind === 'child' ? -7 : -16);
+        this.ctx.globalAlpha = 1;
+      }
     }
   }
   private person(p: Walk, y: number, now: number, calm: boolean, still = false) {

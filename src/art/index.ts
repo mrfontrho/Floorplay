@@ -8,7 +8,7 @@ import { C, ROOM, SLOT, FLOOR, type Hour } from './tokens';
 import { G, O, P, R, picture, type Setting } from './kit';
 import { kid, man } from './people';
 import { corner, family, pent, studio } from './rooms/homes';
-import { bigoffice, office } from './rooms/offices';
+import { bigoffice, office, standbyScreens } from './rooms/offices';
 import { cafe, cinema, rest, shop } from './rooms/shops';
 import { gym, laundry, lounge } from './rooms/comfort';
 import { boxes, closet, door1, door2, empty, leak, night } from './rooms/other';
@@ -41,6 +41,8 @@ export function room(t: UnitType, o: RoomOptions = {}): string {
     if (o.boxes) s += boxes(w - 14, w > 60 ? 3 : 2);
     if (o.leak) s += leak(w * 0.4);
     if (o.night) s += night(w, !!o.lit);
+    if (o.night && !o.lit && !o.forRent && (t === 'office' || t === 'bigoffice'))
+      s += standbyScreens(t === 'office' ? 2 : 3);
     return s;
   }, { ...o, empty: o.empty || o.forRent, people: look < 4 ? 0 : 1 + (look % 40) });
 }
@@ -85,3 +87,4 @@ const FIRST = [{ s: 0, h: 'bob', hc: '#C8502B', t: C.frame }, { s: 1, h: 'afro',
 /** A close-up of a tenant for lists and cards. */
 export const portrait = (look: number, home = true) =>
   picture(40, 40, () => R(0, 0, 40, 40, home ? '#FBE0E6' : '#D5EEF0', 20) + G(20, 52, man(0, 0, { z: 1.5, ...FIRST[look % 4] })), { people: look < 4 ? 0 : 1 + (look % 40) });
+export { beam, climbingRose, pavement, umbrella, weather } from './atmosphere';

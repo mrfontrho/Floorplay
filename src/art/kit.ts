@@ -94,16 +94,20 @@ export const pat = (kind: string, c: string) => {
   return (patC[key] = `url(#${i})`);
 };
 
-// ---------- people: bell-shaped bodies, big heads. (0,0)=feet, ~29px tall
+// Shared cutaway lighting sits behind the room furnishings.
 export function shell(w: number, wall: string, floor: string, o: Opt = {}) {
   return (
     R(0, 0, w, 62, wall) +
     (o.pat ? R(0, 0, w, 52, pat(o.pat, o.pc || lt(wall, 0.3))) : '') +
     (o.half ? R(0, 34, w, 18, o.half) + R(0, 33, w, 1.6, lt(o.half, 0.5)) + (o.hp ? R(0, 35, w, 17, pat(o.hp, lt(o.half, 0.35))) : '') : '') +
     (o.cut ? '' : P(`M0 0H10L5 52H0Z`, C.ink, { opacity: 0.08 })) +
-    R(0, 0, w, 3.4, C.ink, 0, { opacity: 0.2 }) +
+    R(0, 0, w, 16, lin(C.ink, C.ink, true, 0.34, 0)) +
+    R(0, 0, w, 2, C.ink, 0, { opacity: 0.16 }) +
+    R(0, 24, w, 28, lin(C.ink, C.ink, true, 0, 0.13)) +
     R(0, 52, w, 10, floor) +
     (o.fp ? R(0, 52, w, 10, pat(o.fp, dk(floor, 0.22))) : R(0, 55.4, w, 0.7, dk(floor, 0.2)) + R(0, 59, w, 0.7, dk(floor, 0.2))) +
+    R(0, 52, w, 5, lin(C.ink, C.ink, true, 0.36, 0)) +
+    R(0, 60, w, 2, C.ink, 0, { opacity: 0.17 }) +
     R(0, 50.6, w, 1.6, lt(wall, 0.55))
   );
 }

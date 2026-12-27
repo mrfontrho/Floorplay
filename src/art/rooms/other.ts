@@ -1,7 +1,7 @@
 import { C } from '../tokens';
-import { El, G, L, O, P, R, S, rad, shell } from '../kit';
+import { El, G, L, O, P, R, S, rad, lin, shell } from '../kit';
 import { man } from '../people';
-import { cone, shelf } from '../furniture';
+import { cone } from '../furniture';
 export const door2 = (v = 0) => {
   const w = 56;
   return (
@@ -29,12 +29,19 @@ export const door1 = () => {
   );
 };
 export const closet = () =>
-  shell(28, '#C9A98F', '#8B4D3A', { pat: 'pin' }) +
-  shelf(3, 12, 22, 2, 3) +
-  R(5, 44, 10, 14, '#D9A066', 0.8) +
-  R(8.5, 44, 2.6, 14, '#F1D3A3') +
-  L('M22 30V56', C.ink, 1.4) +
-  P('M19 50H25L26.500 58H17.500Z', C.gold);
+  shell(28, '#99756E', '#72474C') +
+  R(3, 5, 22, 47, '#694758', 1) +
+  R(4, 6, 20, 44, '#815D61') +
+  // Recessed shelves with canvas bins and folded linens.
+  [17, 30].map(y => R(3, y, 22, 4, '#543548') + R(3, y, 22, 2, '#C89470')).join('') +
+  [5, 15].map(x => R(x, 9, 8, 8, '#CAA784', 1) + R(x + 2, 11, 4, 1.6, '#76545A', 0.8)).join('') +
+  [0, 1, 2].map(i => R(5, 27.5 - i * 2.5, 12 - i, 2.5, i === 1 ? '#95AEAA' : '#ECD3AB', 1)).join('') +
+  R(19, 22, 4, 8, '#A4C4BA', 1) +
+  R(5, 42, 11, 15, '#BC8362', 1) +
+  R(9, 42, 3, 15, '#DEB88A') +
+  L('M22 34L20 54', '#F2CCA1', 1.5) +
+  P('M17 51H23L25 58H15Z', '#D99B57') +
+  R(17, 50, 6, 2, C.ink);
 export const empty = (w = 96) =>
   R(0, 0, w, 62, '#D8C3B4') +
   Array.from({ length: Math.round(w / 16) + 1 }, (_, i) => R(i * 16 - 1.2, 0, 2.4, 54, '#B99A86')).join('') +
@@ -66,5 +73,6 @@ export const leak = (x: number) =>
   El(x - 5, 58.2, 8, 0.9, '#DFF6F6');
 export const night = (w: number, on: boolean, lx?: number) =>
   on
-    ? R(0, 0, w, 62, '#2A1650', 0, { opacity: 0.09 }) + El(lx || w / 2, 28, w * 0.55, 34, rad('#FFD36B', 0.42))
-    : R(0, 0, w, 62, '#140F3D', 0, { opacity: 0.66 }) + R(0, 0, w, 62, '#4A5BB8', 0, { opacity: 0.12 });
+    ? R(0, 0, w, 62, '#2A1650', 0, { opacity: 0.09 }) + El(lx || w / 2, 28, w * 0.55, 34, rad('#FFB348', 0.34))
+    : R(0, 0, w, 62, lin('#130D39', '#002855', true, 0.84, 0.66)) +
+      El(w * 0.55, 31, w * 0.45, 34, rad('#008CFF', 0.26));
