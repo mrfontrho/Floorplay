@@ -84,5 +84,5 @@ export const HOLD_DAYS = 3;
 export const RENT_LOCK = 3;
 export const RENT_MIN = 0.7, RENT_MAX = 1.5;
 export const STAY = 60, REGULAR = 70, REGULAR_DAYS = 15;
-export const DAY_SECONDS = 60;
+export const DAY_SECONDS = 30;
 export const AWAY_MINUTES_PER_DAY = 30;

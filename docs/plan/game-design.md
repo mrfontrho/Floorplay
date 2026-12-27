@@ -197,7 +197,7 @@ All targets must hold for 3 days in a row. Stars are never taken away.
 
 ## 10. Time, closing the app, and debt
 
-- **A day is 60 seconds** at 1x. Controls: **pause, 1x, 2x, 4x**. Building and open sheets pause time.
+- **A day is 30 seconds** at 1x, 15 at 2x and 7.5 at 4x (it was 60, 30 and 15 before play feedback). Controls: **pause, 1x, 2x, 4x**. Building and open sheets pause time.
 - Each day has morning and evening rushes. Rent and wages settle each morning.
 - **While closed, only income runs.** The tower earns one day per 30 real minutes at **50% of daily profit**, for up to 8 hours. A Manager makes that **75% for up to 12 hours**.
 - **Why it is fair:** nobody moves out, nothing gets dirty, no events occur, and stars do not progress. If the tower is losing money, closed time counts as $0. If the phone's clock goes backwards, it also counts as $0. There are no streaks.
@@ -246,7 +246,7 @@ The simulation builds units slot by slot from 1 floor by 7 slots up to 30 by 14,
 | Neglectful: no staff, no rent changes | never | | | | |
 | Neglectful for 100 days, then sensible | 117 | 153 | 202 | 285 | 333 |
 
-**Real time (estimate):** with two 5-minute sessions a day, five stars should take roughly **two weeks** and the Crown about **three**. This rests on a guess of 8 to 10 game days played per real day.
+**Real time (estimate):** with two 5-minute sessions a day, five stars should take roughly **two weeks** and the Crown about **three**. This rests on a guess of 8 to 10 game days played per real day, made when a day took 60 seconds. At 30 seconds it could be about half as long.
 
 **Does each elevator earn its place?** Yes, at full size.
 
