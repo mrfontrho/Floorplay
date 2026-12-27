@@ -1,5 +1,5 @@
 /** The running game: state, clock, saving, and every action a button can take. */
-import { DAY_SECONDS, UNITS, type UnitType } from './game/data';
+import { DAY_SECONDS, LANDMARKS, UNITS, type UnitType } from './game/data';
 import * as G from './game/engine';
 import { load, loadPrefs, prefs, store } from './save';
 import * as sound from './sound';
@@ -9,7 +9,7 @@ import { setOnReady } from './view/bitmaps';
 export type Sheet =
   | { k: 'build'; tab: Tab; pick: string | null } | { k: 'unit'; id: number; rent: number; was: number; all: boolean; more: boolean; sure: boolean }
   | { k: 'move'; id: number } | { k: 'lift'; id: number; lo: number; hi: number; sure: boolean }
-  | { k: 'staff' } | { k: 'rents'; order?: number[] } | { k: 'goals' } | { k: 'settings' } | { k: 'backup' };
+  | { k: 'staff' } | { k: 'rents'; order?: number[]; ledger?: boolean; types?: boolean } | { k: 'goals' } | { k: 'settings' } | { k: 'backup' };
 export type Tab = 'home' | 'office' | 'shop' | 'amenity' | 'lift';
 export type Card =
   | { k: 'welcome' } | { k: 'away'; amount: number; minutes: number; days: number; rate: number; capped: boolean } | { k: 'rescue'; amount: number }
@@ -100,20 +100,29 @@ class App {
       this.paint();
     }
   }
+  /** The day unhappy tenants were last mentioned. */
+  private warned = -9; private left: G.Unit[] = [];
   private tell(news: G.News[]) {
+    // One message for everybody, however many are unhappy, and not every day.
+    const out = news.flatMap((n) => (n.k === 'out' ? [n.unit] : [])), warn = news.flatMap((n) => (n.k === 'warn' ? [n.unit] : []));
+    if (this.warned > this.s.day) { this.warned = -9; this.left = []; }
+    this.left.push(...out);
+    if ((this.left.length || warn.length) && this.s.day - this.warned >= 3) {
+      const gone = this.left, us = gone.length ? gone : this.s.units.filter((u) => G.leaving(u)), one = us.length === 1 ? us[0] : null; this.warned = this.s.day; this.left = [];
+      if (us.length) this.say(gone.length ? (one ? `${one.name} moved out of floor ${one.f + 1}.` : `${us.length} tenants moved out.`) : one ? `${one.name} is unhappy and may leave.` : `${us.length} tenants are unhappy and may leave.`, 'bad', { label: 'See why', run: () => (one ? this.openUnit(one.id) : this.open({ k: 'goals' })) });
+    }
+    if (out.length) sound.play('out');
     for (const n of news) {
       const at = (u: G.Unit) => u.x + UNITS[u.t].slots / 2;
       if (n.k === 'rent') { n.floors.slice(0, 40).forEach((f, i) => this.view.pop(`+$${Math.round(f.amount).toLocaleString('en-US')}`, f.f, this.s.w - 1.2, true, i * 0.05)); sound.play('coin'); }
       if (n.k === 'in') { this.view.pop('Moved in', n.unit.f, at(n.unit)); sound.play('movein'); }
       if (n.k === 'regular') this.view.pop('Regular', n.unit.f, at(n.unit));
-      if (n.k === 'out') { sound.play('out'); const u = n.unit; this.say(`${u.name} moved out of floor ${u.f + 1}.`, 'bad', { label: 'See why', run: () => this.openUnit(u.id) }); }
-      if (n.k === 'warn') { const u = n.unit; this.say(`${u.name} is unhappy and may leave.`, 'bad', { label: 'Show me', run: () => this.openUnit(u.id) }); }
       if (n.k === 'broken') { const h = n.shaft; this.say('An elevator broke down for a day. Your repairs are behind.', 'bad', { label: 'Show me', run: () => this.openLift(h) }); }
       if (n.k === 'star') { this.cards.push({ k: 'star', star: n.star, bonus: n.bonus }); sound.play('star'); }
       if (n.k === 'rescue') this.cards.push({ k: 'rescue', amount: n.amount });
       if (n.k === 'critic') this.cards.push({ k: 'critic', ok: n.ok, amount: n.amount, name: n.unit?.name ?? 'the unit' });
       if (n.k === 'gift') this.say(`Your neighbor sold out. You get $${n.amount.toLocaleString('en-US')}.`, 'good');
-      if (n.k === 'event') { sound.play('ding'); this.say('News for the building.', undefined, { label: 'Read it', run: () => { if (this.s.event) { this.cards.push({ k: 'event' }); this.paint(); } } }); }
+      if (n.k === 'event') sound.play('ding'); // a visitor now waits at the door
     }
     this.save();
   }
@@ -145,13 +154,15 @@ class App {
     const r = run();
     if (!r.ok) { sound.play('no'); this.say(r.why, 'bad'); return false; }
     if (o.sfx) sound.play(o.sfx);
-    if (o.done) this.say(o.done, 'good', o.undo ? { label: 'Undo', run: () => { this.s = JSON.parse(before); this.closeAll(); this.makeJobs(); this.say('Undone.'); this.save(); } } : undefined);
+    if (o.done) this.say(o.done, 'good', o.undo ? { label: 'Undo', run: () => { const again = this.sheet?.k === 'build'; this.s = JSON.parse(before); this.closeAll(); this.makeJobs(); if (again) this.resumeBuild(); this.say('Undone.'); this.save(); } } : undefined);
     this.save(); this.redraw(); this.paint();
     return true;
   }
 
   // ---------------------------------------------------------------- opening and closing
   closeAll() { this.sheet = null; this.placing = null; this.shaftAt = null; this.mode = 'none'; this.view.cam.home(); this.keepFloor = null; this.redraw(); this.paint(); }
+  /** Look at the roof, above an open menu. */
+  toRoof() { this.keepFloor = this.s.floors - 1; this.view.cam.toFloor(this.s.floors + (this.s.marks.length ? 1 : 0), 0.24); }
   private keepFloor: number | null = null;
   close() {
     this.sheet = null; this.placing = null; this.shaftAt = null;
@@ -196,6 +207,7 @@ class App {
     if (this.sheet?.k !== 'build') return;
     this.sheet.pick = what; this.placing = null; this.shaftAt = null;
     if (what === 'lift') { const x = this.shaftColumns()[0]; this.shaftAt = x ?? null; if (x !== undefined) this.view.cam.go({ y: this.view.cam.clampY(this.view.cam.floorY(Math.min(2, this.s.floors - 1), this.view.cam.z, 0.24)) }); }
+    else if (what in LANDMARKS) this.toRoof();
     else if (what in UNITS) {
       const t = what as UnitType, spots = G.spots(this.s, t).sort((a, b) => b.value - a.value);
       const at = (near && (spots.find((p) => p.f === near.f && G.covers(t, p, near.f, near.x)) ?? spots.find((p) => G.covers(t, p, near.f, near.x)))) || spots[0] || null;
@@ -228,12 +240,17 @@ class App {
     if (spots[0]) this.place(spots[0]); this.redraw(); this.paint();
   }
   confirmPlace() {
-    const q = this.placing; if (!q?.at) return; const { f, x } = q.at, t = q.t;
+    const q = this.placing; if (!q?.at) return; const { f, x } = q.at, t = q.t, lesson = this.s.tut;
     if (q.moving) { const u = q.moving; if (this.act(() => G.move(this.s, u, f, x), { done: `Moved to ${G.floorName(t, f).toLowerCase()}.`, undo: true, sfx: 'build' })) this.close(); return; }
-    if (this.act(() => G.build(this.s, t, f, x), { done: `${UNITS[t].name} built on ${G.floorName(t, f).toLowerCase()}.`, undo: true, sfx: 'build' })) { this.born.set(`u${this.s.units[this.s.units.length - 1].id}`, this.now()); this.close(); }
+    if (this.act(() => G.build(this.s, t, f, x), { done: `${UNITS[t].name} built on ${G.floorName(t, f).toLowerCase()}.`, undo: true, sfx: 'build' })) { this.born.set(`u${this.s.units[this.s.units.length - 1].id}`, this.now()); if (lesson > 0 && lesson < 4) this.close(); else this.another(t, f); }
+  }
+  /** Ready to build the same thing again: on this floor if that is about as good, or in the best space left. Not in the first lessons: those need the tower in view. */
+  private another(t: UnitType, f: number) {
+    const spots = G.spots(this.s, t).sort((a, b) => b.value - a.value), here = spots.find((p) => p.f === f);
+    this.pick(t, here && here.value >= spots[0].value - 10 ? here : undefined);
   }
   addFloor() {
-    if (this.act(() => G.addFloor(this.s), { done: `Floor ${this.s.floors + 1} added.`, undo: true, sfx: 'floor' })) { this.born.set(`f${this.s.floors - 1}`, this.now()); if (this.sheet) this.close(); this.view.cam.floors = this.s.floors; this.view.cam.go({ y: this.view.cam.clampY(this.view.cam.floorY(this.s.floors - 1, this.view.cam.z, 0.45)) }); }
+    if (this.act(() => G.addFloor(this.s), { done: `Floor ${this.s.floors + 1} added.`, undo: true, sfx: 'floor' })) { this.born.set(`f${this.s.floors - 1}`, this.now()); this.view.cam.floors = this.s.floors; if (this.sheet?.k === 'build') { this.keepFloor = this.s.floors - 1; this.view.cam.toFloor(this.s.floors - 1, 0.24); return; } this.view.cam.go({ y: this.view.cam.clampY(this.view.cam.floorY(this.s.floors - 1, this.view.cam.z, 0.45)) }); }
   }
   widen() { if (this.act(() => G.widen(this.s), { done: `Your building is now ${this.s.w === 7 ? 9 : this.s.w === 9 ? 11 : 14} wide.`, undo: true, sfx: 'floor' })) { this.view.cam.slots = this.s.w; if (this.sheet) this.close(); this.view.cam.home(); } }
   doJob(k: 'clean' | 'repair', f: number, x: number) { G.lendHand(this.s, k); this.jobs = this.jobs.filter((j) => j.kind !== k); this.view.pop(k === 'clean' ? 'All clean' : 'Fixed', f, x); sound.play('clean'); this.s.asked.job = true; this.redraw(); this.paint(); }

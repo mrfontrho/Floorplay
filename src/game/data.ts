@@ -143,6 +143,17 @@ export const SHAFT_BASE = 1000, SHAFT_FLOOR = 200, SHAFT_UPKEEP = 40;
 export const LEVEL_NAME = ['', 'Standard', 'Fast', 'Express'];
 export const LEVEL_COST = [0, 0, 2000, 2500];
 export const ROOF_COST = 40000, ROOF_UPKEEP = 150, ROOF_FLOORS = 20, ROOF_STAR = 4;
+/** Things for the roof of a finished tower. They change nothing but the view. */
+export type Landmark = 'neon' | 'clock' | 'heli' | 'statue';
+export const LANDMARKS: Record<Landmark, { name: string; cost: number; says: string }> = {
+  neon: { name: 'Neon Sign', cost: 150000, says: 'Your tower’s name in lights.' },
+  clock: { name: 'Giant Clock', cost: 400000, says: 'It tells the right time, day and night.' },
+  heli: { name: 'Helipad', cost: 900000, says: 'With its own helicopter.' },
+  statue: { name: 'Golden Cat', cost: 2000000, says: 'Lena’s cat, twelve meters tall.' },
+};
+export const LANDMARK_FLOORS = 30;
+/** The simple rent choices, as a share of market rent. */
+export const RENT_LEVELS = { Low: 0.8, Fair: 1, High: 1.2 };
 export const RENOVATE_STAR = 3;
 export const STAIR_ACCESS = [100, 95, 80, 50];
 

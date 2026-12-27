@@ -25,6 +25,8 @@ export function tip(): Tip | null {
   if (s.tut < 7) return null;
   const once = (k: string, t: Tip): Tip | null => (s.asked[k] ? null : { ...t, key: k });
   if (s.floors >= 4 && !s.shafts.length) return once('lift', { ...BO, says: 'Stairs only reach floor 4.', does: 'Build an elevator before you go higher.', button: { label: 'Show me', act: 'tip:lift' } });
+  if (s.event) return once('guest', { ...BO, says: 'Someone is at the door.', does: 'Tap them to hear what they want. They will wait.' });
+  if (s.star >= 2) { const t = once('plates', { ...BO, says: 'The top bar is all buttons.', does: 'Tap your money for rents, and the face to see who is unhappy.' }); if (t) return t; }
   const need = G.loads(s);
   if (s.units.length >= 8 && !s.staff.cleaner && s.clean < 85) return once('crew', { ...BO, says: 'I can’t keep up with the mess.', does: 'Hire a cleaner before people complain.', button: { label: 'Show me', act: 'tip:crew' } });
   if (need.tech > 0.6 && !s.staff.tech && s.repair < 80) return once('fix', { ...BO, says: 'Things are breaking.', does: 'Hire a technician.', button: { label: 'Show me', act: 'tip:fix' } });

@@ -29,3 +29,7 @@ test('a tower saved before the newer jobs existed still opens', () => {
   const s = JSON.parse(JSON.stringify(play({ days: 40 }))); for (const r of ['op', 'promo', 'guard']) delete s.staff[r];
   const back = read(JSON.stringify(s)); assert.equal(back.units.length, s.units.length); assert.deepEqual([back.staff.op, back.staff.promo, back.staff.guard, back.staff.cleaner], [0, 0, 0, s.staff.cleaner]);
 });
+test('landmarks are kept, and saves without any or with unknown ones still open', () => {
+  const s = JSON.parse(JSON.stringify(play({ days: 5 }))); delete s.marks; assert.deepEqual(read(JSON.stringify(s)).marks, []);
+  s.marks = ['clock', 'clock', 'moon', 'neon']; assert.deepEqual(read(JSON.stringify(s)).marks, ['clock', 'neon']);
+});

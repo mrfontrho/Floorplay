@@ -163,3 +163,20 @@ test('storage and lofts ignore noise, a spa counts as a gym, and an aquarium bri
   G.build(s, 'spa', 6, 0); assert.equal(pent.parts.nearby, before + 50);
   G.build(s, 'aquarium', 7, 0); s.units.at(-1)!.ten = true; assert.ok(G.customers(s).pool >= pool + 100);
 });
+test('trouble names what most unhappy tenants are missing, and only what can be built', () => {
+  const s = tower([...Array.from({ length: 6 }, (_, i): [UnitType, number, number] => ['studio', i % 4 + 1, i < 4 ? 0 : 5]), ['shop', 1, 2]]);
+  for (const u of s.units) u.S = u.H = 90; assert.equal(G.trouble(s), null);
+  for (const u of s.units) if (u.t === 'studio') { u.S = u.H = 40; u.parts = { access: 90, quiet: 90, care: 90, nearby: 0 }; }
+  const t = G.trouble(s)!; assert.deepEqual([t.k, t.n, t.who], ['want', 6, 'home']); assert.ok(t.k === 'want' && UNITS[t.t].star <= s.star && WANTS.studio!.some((w) => w.types?.includes(t.t)));
+  for (const u of s.units) if (u.t === 'studio') { u.S = 75; u.H = 50; } assert.equal(G.trouble(s)!.k, 'rent');
+});
+test('a visitor waits at the door for an answer, and leaves only if their tenant does', () => {
+  const s = mid(); s.day = 30; const home = s.units.find((u) => u.ten)!; s.event = { kind: 'critic', day: 30, unit: home.id, prize: 100 };
+  for (let i = 0; i < 6; i++) { home.H = home.S = 90; G.endDay(s); } assert.equal(s.event?.kind, 'critic');
+  G.answerEvent(s, true); assert.equal(s.event, null); assert.ok(s.nextEvent >= s.day + 3);
+  s.event = { kind: 'critic', day: s.day, unit: home.id, prize: 100 }; s.nextEvent = 999; G.demolish(s, home); G.endDay(s); assert.equal(s.event, null);
+});
+test('landmarks need thirty floors and the money, and can be bought once', () => {
+  const s = mid(); s.cash = 1e6; assert.ok(!G.addLandmark(s, 'clock').ok); s.floors = 30;
+  assert.ok(G.addLandmark(s, 'clock').ok); assert.equal(s.cash, 600000); assert.ok(!G.addLandmark(s, 'clock').ok); assert.ok(!G.addLandmark(s, 'statue').ok); assert.deepEqual(s.marks, ['clock']);
+});

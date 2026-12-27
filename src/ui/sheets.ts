@@ -1,9 +1,9 @@
 import * as A from '../art';
 import { app, type Sheet, type Tab } from '../app';
-import { GOALS, LEVEL_COST, LEVEL_NAME, MAX_PROMOTERS, ROLES, ROOF_COST, ROOF_FLOORS, ROOF_STAR, UNITS, UNIT_TYPES, WANTS, WIDEN_STAR, NEXT_WIDTH, widenCost, workOf, type Role, type UnitType } from '../game/data';
+import { GOALS, LANDMARKS, LANDMARK_FLOORS, LEVEL_COST, LEVEL_NAME, MAX_PROMOTERS, ROLES, ROOF_COST, ROOF_FLOORS, ROOF_STAR, UNITS, UNIT_TYPES, WANTS, WIDEN_STAR, NEXT_WIDTH, RENT_LEVELS, widenCost, workOf, type Landmark, type Role, type UnitType } from '../game/data';
 import * as G from '../game/engine';
 import { exportCode, prefs } from '../save';
-import { art, bar, btn, esc, face, icon, plural, signed, star, tone, usd } from './kit';
+import { art, bar, btn, cash, esc, face, icon, plural, signed, star, tone, usd } from './kit';
 import { canInstall, installed } from '../install';
 
 const head = (title: string, sub = '') => `<header><div><h2>${title}</h2>${sub ? `<p>${sub}</p>` : ''}</div><button class="x" data-do="close" aria-label="Close">✕</button></header>`;
@@ -52,21 +52,27 @@ function buildSheet(sh: Extract<Sheet, { k: 'build' }>): string {
   if (sh.tab === 'lift') {
     const n = G.nextFloor(s);
     const slab = (k: string) => art('b' + k, () => (k === 'lift' ? A.cabin(1) : k === 'floor' ? A.emptyRoom(3) : A.closetRoom()), 60, 62, 'pic');
-    cards = card({ id: 'floor', pic: slab('floor'), name: `Floor ${s.floors + 1}`, cost: n.locked === 'full' ? 'Done' : usd(n.total), note: '', lock: n.locked && n.locked !== 'full' ? starsLock(s.star + 1) : undefined, on: sh.pick === 'floor', poor: s.cash < n.total })
+    cards = (n.locked === 'full' ? '' : card({ id: 'floor', pic: slab('floor'), name: `Floor ${s.floors + 1}`, cost: usd(n.total), note: '', lock: n.locked ? starsLock(s.star + 1) : undefined, on: sh.pick === 'floor', poor: s.cash < n.total }))
       + (s.w < 14 ? card({ id: 'widen', pic: slab('widen'), name: `${NEXT_WIDTH[s.w]} wide`, cost: usd(widenCost(s.w, s.floors)), note: '', lock: s.star < WIDEN_STAR[s.w] ? starsLock(WIDEN_STAR[s.w]) : undefined, on: sh.pick === 'widen', poor: s.cash < widenCost(s.w, s.floors) }) : '')
       + (s.shafts.length < 4 ? card({ id: 'lift', pic: slab('lift'), name: 'Elevator', cost: usd(G.shaftCost(s)), note: `${s.shafts.length} of 4`, on: sh.pick === 'lift', poor: s.cash < G.shaftCost(s) }) : '')
-      + s.shafts.map((h, i) => `<button class="card" data-do="openlift:${h.id}"><span class="thumb">${slab('lift')}</span><strong>Elevator ${i + 1}</strong><span class="row"><small>${LEVEL_NAME[h.level]}, ${Math.round(G.fullness(h) * 100)}% full</small></span></button>`).join('');
+      + s.shafts.map((h, i) => `<button class="card" data-do="openlift:${h.id}"><span class="thumb">${slab('lift')}</span><strong>Elevator ${i + 1}</strong><span class="row"><small>${LEVEL_NAME[h.level]}, ${Math.round(G.fullness(h) * 100)}% full</small></span></button>`).join('')
+      + (s.star < 5 ? '' : (Object.keys(LANDMARKS) as Landmark[]).map((k) => card({ id: k, pic: art('mark' + k, () => A.landmark(k), ...markSize(k), 'pic'), name: LANDMARKS[k].name, cost: s.marks.includes(k) ? 'Built' : cash(LANDMARKS[k].cost), note: '', lock: s.floors < LANDMARK_FLOORS ? `${LANDMARK_FLOORS} floors` : undefined, on: sh.pick === k, poor: !s.marks.includes(k) && s.cash < LANDMARKS[k].cost })).join(''));
   } else {
-    cards = UNIT_TYPES.filter((t) => UNITS[t].family === sh.tab).sort((a, b) => UNITS[a].star - UNITS[b].star || UNITS[a].cost - UNITS[b].cost).map((t) => { const d = UNITS[t]; return card({ id: t, pic: roomPic(t, 0, {}, fit(t, Math.min(d.slots * 29, 120), 64)) + tag(t), name: d.name, cost: usd(d.cost), note: plural(d.slots, 'slot'), lock: d.star > s.star ? starsLock(d.star) : undefined, on: sh.pick === t, poor: d.star <= s.star && s.cash < d.cost }); }).join('');
-    if (sh.tab === 'amenity') cards += card({ id: 'roof', pic: art('roofcard', () => A.roofTop(5, [], null, true), 126, 60, 'pic'), name: 'Roof Garden', cost: s.roof ? 'Built' : usd(ROOF_COST), note: `${ROOF_FLOORS} floors`, lock: s.star < ROOF_STAR ? starsLock(ROOF_STAR) : undefined, on: sh.pick === 'roof', poor: !s.roof && s.cash < ROOF_COST });
+    // Newest first, then only the next one to look forward to.
+    const all = UNIT_TYPES.filter((t) => UNITS[t].family === sh.tab).sort((a, b) => UNITS[b].star - UNITS[a].star || UNITS[a].cost - UNITS[b].cost), locked = all.filter((t) => UNITS[t].star > s.star).sort((a, b) => UNITS[a].star - UNITS[b].star || UNITS[a].cost - UNITS[b].cost);
+    cards = [...all.filter((t) => UNITS[t].star <= s.star), ...locked.filter((t, i) => i === 0 || t === sh.pick)].map((t) => { const d = UNITS[t]; return card({ id: t, pic: roomPic(t, 0, {}, fit(t, Math.min(d.slots * 29, 120), 64)) + tag(t), name: d.name, cost: usd(d.cost), note: plural(d.slots, 'slot'), lock: d.star > s.star ? starsLock(d.star) : undefined, on: sh.pick === t, poor: d.star <= s.star && s.cash < d.cost }); }).join('');
+    const roof = sh.tab !== 'amenity' || (s.star < ROOF_STAR && sh.pick !== 'roof') ? '' : card({ id: 'roof', pic: art('roofcard', () => A.roofTop(5, [], null, true), 126, 60, 'pic'), name: 'Roof Garden', cost: s.roof ? 'Built' : usd(ROOF_COST), note: `${ROOF_FLOORS} floors`, lock: s.star < ROOF_STAR ? starsLock(ROOF_STAR) : undefined, on: sh.pick === 'roof', poor: !s.roof && s.cash < ROOF_COST });
+    cards = s.roof || s.star < ROOF_STAR ? cards + roof : roof + cards;
   }
   return `<div class="grab"></div><div class="tabrow">${tabs}<button class="x" data-do="close" aria-label="Close">✕</button></div><div class="cards" data-keep="cards${sh.tab}">${cards}</div>${sh.pick ? advice(sh.pick) : `<p class="hintline">${{ home: 'Homes bring steady rent. They dislike noise, and need the most repairs.', office: 'Offices bring the most people. They fill up elevators, and need the most cleaning.', shop: 'Shops need customers. Low floors are best.', amenity: 'These earn nothing themselves. They please tenants, raise rents or do repairs.', lift: 'Stairs only reach floor 4. Above that you need elevators.' }[sh.tab]}</p>`}`;
 }
+const markSize = (k: Landmark): [number, number] => { const [w, h] = A.LANDMARK_SIZE[k], z = Math.min(118 / w, 60 / h); return [w * z, h * z]; };
 function advice(pick: string): string {
   const s = app.s, buy = (label: string, act: string, cost: number, off = false) => btn(s.cash < cost ? `Need ${usd(cost - s.cash)} more` : label, act, 'main', off || s.cash < cost);
   const line = (a: string, b = '') => `<div class="advice"><p><b>${a}</b></p><p>${b}</p></div>`;
   if (pick === 'floor') { const n = G.nextFloor(s); if (n.locked) return line(n.locked === 'full' ? 'Your tower is 30 floors tall, the most there is.' : `Floor ${s.floors + 1} opens at ${n.locked}.`, 'See Goals for what is left to do.'); return line(`One more floor, ${s.w} slots wide.`, n.lift ? `Includes ${usd(n.lift)} to extend your elevator.` : s.floors >= 4 && !s.shafts.length ? 'Nobody can reach floor 5 without an elevator.' : `Running costs go up ${usd(s.w)} a day.`) + buy(`Add floor for ${usd(n.total)}`, 'addfloor', n.total); }
   if (pick === 'widen') { const c = widenCost(s.w, s.floors), n = WIDEN_STAR[s.w]; return s.star < n ? line(`Opens at ${n} stars.`) : line(`Every floor gets ${NEXT_WIDTH[s.w] - s.w} more slots.`, 'The new space is on the right.') + buy(`Widen for ${usd(c)}`, 'widen', c); }
+  if (pick in LANDMARKS) { const k = pick as Landmark, m = LANDMARKS[k]; return s.marks.includes(k) ? line(`Your ${m.name} is up.`, 'It is on your postcard too.') : s.floors < LANDMARK_FLOORS ? line(`Needs ${LANDMARK_FLOORS} floors.`, `You have ${s.floors}.`) : line(m.says, 'Just for show, on your roof and your postcard.') + buy(`Build for ${usd(m.cost)}`, `buymark:${k}`, m.cost); }
   if (pick === 'roof') return s.roof ? line('Your roof garden is open.', 'Penthouses love it.') : s.star < ROOF_STAR ? line(`Opens at ${ROOF_STAR} stars.`) : s.floors < ROOF_FLOORS ? line(`Needs ${ROOF_FLOORS} floors.`, `You have ${s.floors}.`) : line('Penthouses want this, and five stars needs it.', 'Costs $150 a day to run.') + buy(`Build for ${usd(ROOF_COST)}`, 'buyroof', ROOF_COST);
   if (pick === 'lift') {
     if (s.floors < 2) return line('Add a second floor first.');
@@ -178,36 +184,71 @@ ${s.staff.mgr ? `<button class="wide" data-do="auto"><b>Manager sets rents: ${s.
 
 // ---------------------------------------------------------------- money
 function rentsSheet(sh: Extract<Sheet, { k: 'rents' }>): string {
-  const s = app.s, m = G.money(s), kinds = UNIT_TYPES.filter((t) => UNITS[t].rent && s.units.some((u) => u.t === t));
+  const s = app.s, m = G.money(s), auto = s.autoRent && s.staff.mgr > 0;
   const line = (a: string, v: number) => `<span class="row"><span>${a}</span><b>${signed(v)}</b></span>`;
   // The order is fixed when the screen opens, so rows never swap under a finger as days pass.
-  const all = s.units.filter((u) => UNITS[u.t].rent), order = (sh.order ??= [...all].sort((a, b) => a.H - b.H).map((u) => u.id));
-  const list = all.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  return `<div class="grab"></div>${head('Rents and money', `Day ${s.day}`)}
-<div class="ledger">${line('Rent', m.income)}${line('Wages', -m.wages)}${line('Running the units', -m.units)}${m.lifts ? line('Elevators', -m.lifts) : ''}${line('The building', -m.building)}${m.loan ? line(`Bank loan (${usd(s.loan)} left)`, -m.loan) : ''}<span class="row total"><span>Each day</span><b class="${m.net < 0 ? 'poor' : ''}">${signed(m.net)}</b></span></div>
-<h3>Rent by type</h3>${kinds.map((t) => { const us = s.units.filter((u) => u.t === t), avg = us.reduce((n, u) => n + u.rent, 0) / us.length, h = us.reduce((n, u) => n + u.H, 0) / us.length; return `<div class="kind">${face(h, 24)}<div><b>${UNITS[t].name}</b><small>${plural(us.length, 'unit')}, average ${Math.round(h)} happy</small></div>${btn('−', `kind:${t}:-1`, 'step')}<strong>${Math.round(avg * 100)}%</strong>${btn('+', `kind:${t}:1`, 'step')}</div>`; }).join('')}
-<h3>Least happy first</h3><div class="rows">${list.map((u) => `<button data-do="unit:${u.id}">${face(u.ten ? u.H : 50, 24)}<span><b>${u.ten ? esc(u.name) : `${UNITS[u.t].name}, empty`}</b><small>${G.floorName(u.t, u.f)}. ${G.outcome(s, u).text}</small></span><b>${u.ten ? usd(G.rentOf(s, u)) : usd(0)}</b></button>`).join('')}</div>`;
+  const all = s.units.filter((u) => u.ten), order = (sh.order ??= [...all].sort((a, b) => a.H - b.H).slice(0, 5).map((u) => u.id));
+  const list = order.map((id) => all.find((u) => u.id === id)).filter((u) => !!u);
+  const kinds = UNIT_TYPES.map((t) => ({ t, us: s.units.filter((u) => u.t === t) })).filter((k) => UNITS[k.t].rent && k.us.length).sort((a, b) => b.us.length - a.us.length);
+  const shown = sh.types || kinds.length <= 6 ? kinds : kinds.slice(0, 5);
+  const kind = ({ t, us }: (typeof kinds)[number]) => {
+    const h = us.reduce((n, u) => n + u.H, 0) / us.length, avg = Math.round((us.reduce((n, u) => n + u.rent, 0) / us.length) * 100), at = (v: number) => us.every((u) => Math.abs(u.rent - v) < 0.01);
+    const own = Object.values(RENT_LEVELS).some(at) ? '' : `, rent ${avg}%`;
+    return `<div class="kind">${face(h, 24)}<div><b>${UNITS[t].name}</b><small>${us.length} × ${Math.round(h)} happy${own}</small></div>${auto ? `<strong>${avg}%</strong>` : `<span class="seg">${Object.entries(RENT_LEVELS).map(([n, v]) => `<button class="${at(v) ? 'on' : ''}" aria-pressed="${at(v)}" data-do="level:${t}:${v}">${n}</button>`).join('')}</span>`}</div>`;
+  };
+  return `<div class="grab"></div>${head('Rents')}
+<button class="wide" data-do="ledger" aria-expanded="${!!sh.ledger}"><span class="row total"><b>Profit each day</b><b class="${m.net < 0 ? 'poor' : 'gain'}">${signed(m.net)}</b></span><small>${sh.ledger ? 'Hide details' : 'Show details'}</small></button>
+${sh.ledger ? `<div class="ledger">${line('Rent', m.income)}${line('Wages', -m.wages)}${line('Running the units', -m.units)}${m.lifts ? line('Elevators', -m.lifts) : ''}${line('The building', -m.building)}${m.loan ? line(`Bank loan (${usd(s.loan)} left)`, -m.loan) : ''}</div>` : ''}
+${list.length ? `<h3>Least happy</h3><div class="rows">${list.map((u) => `<button data-do="unit:${u.id}">${face(u.H, 24)}<span><b>${esc(u.name)}</b><small>${G.floorName(u.t, u.f)}. ${G.outcome(s, u).text}</small></span><b>${Math.round(u.H)}</b></button>`).join('')}</div>` : ''}
+<h3>Rent by type</h3>${auto ? '<p class="note">Your manager sets these. You can turn that off under Staff.</p>' : ''}${shown.map(kind).join('')}${shown.length < kinds.length ? btn(`Show all ${kinds.length} types`, 'alltypes', 'plain') : ''}`;
 }
 
 // ---------------------------------------------------------------- goals and settings
-export function advise(s: G.State): string {
-  const g = GOALS[s.star + 1]; if (!g) return '';
-  if (s.floors >= 4 && !s.shafts.length) return 'Add an elevator. Stairs only reach floor 4.';
-  if (s.floors < g.floors) return `Add ${plural(g.floors - s.floors, 'floor')}.`;
-  for (const t of g.types) if (!s.units.some((u) => u.t === t)) return `Build a ${UNITS[t].name}.`;
-  if (g.width && s.w < g.width) return `Widen the building to ${g.width}.`;
-  if (g.roof && !s.roof) return 'Build the Roof Garden.';
-  const p = G.people(s), empty = s.units.filter((u) => !u.ten && UNITS[u.t].rent).length;
-  if (p < g.people) { if (empty > 1) return `Fill your ${empty} empty units. Lower rents attract people faster.`; const t = UNITS[UNIT_TYPES.filter((q) => UNITS[q].star <= s.star).reduce((a, b) => (UNITS[b].people > UNITS[a].people ? b : a))]; return `${g.people - p} more people. A ${t.name} brings the most: ${t.people}.`; }
-  if (G.average(s) < g.happy) return `Raise happiness by ${Math.ceil(g.happy - G.average(s))}. Start with the least happy in Rents.`;
-  return `Hold everything for ${G.days(3 - s.hold)}.`;
+export interface Step { text: string; label?: string; act?: string }
+/** The biggest thing making tenants unhappy, with a button that goes to the cure. */
+export function problem(s: G.State): Step | null {
+  const p = G.trouble(s); if (!p) return null;
+  const one = p.n === 1, who = plural(p.n, p.who), be = one ? 'is' : 'are';
+  switch (p.k) {
+    case 'want': return { text: `${who} ${one ? 'wants' : 'want'} ${p.label}.`, label: `Build a ${UNITS[p.t].name}`, act: `go:${UNITS[p.t].family}:${p.t}` };
+    case 'roof': return { text: `${who} ${one ? 'wants' : 'want'} a roof garden.`, label: 'Build the Roof Garden', act: 'go:amenity:roof' };
+    case 'rent': return { text: `${who} ${be} unhappy with the rent.`, label: 'Lower some rents', act: 'rents' };
+    case 'quiet': return { text: `${who} ${be} bothered by noise.`, label: 'Show me where', act: 'view:quiet' };
+    case 'care': return { text: `${who} ${be} unhappy with cleaning and repairs.`, label: 'See the crew', act: 'staff' };
+    case 'customers': return { text: `${who} ${one ? 'needs' : 'need'} more customers.`, label: s.star >= 2 && s.staff.promo < MAX_PROMOTERS ? 'Hire a promoter' : 'Build more homes', act: s.star >= 2 && s.staff.promo < MAX_PROMOTERS ? 'staff' : 'go:home' };
+    case 'access': return s.shafts.length ? { text: `${who} ${one ? 'has' : 'have'} trouble getting up and down.`, label: 'See the elevator', act: `openlift:${[...s.shafts].sort((a, b) => G.fullness(b) - G.fullness(a))[0].id}` } : { text: `${who} ${one ? 'needs' : 'need'} an elevator.`, label: 'Build an elevator', act: 'go:lift:lift' };
+  }
 }
+/** The next thing to do for a star. Only ever suggests what can be done now. */
+export function nextStep(s: G.State): Step {
+  const g = GOALS[s.star + 1], floor: Step = { text: `Add floor ${s.floors + 1}.`, label: 'Add a floor', act: 'go:lift:floor' }, wide: Step = { text: `Widen the building to ${NEXT_WIDTH[s.w]}.`, label: 'Widen', act: 'go:lift:widen' };
+  if (!g) { const k = (Object.keys(LANDMARKS) as Landmark[]).find((q) => !s.marks.includes(q)); return k && s.floors >= LANDMARK_FLOORS ? { text: `Put a ${LANDMARKS[k].name} on the roof.`, label: `See the ${LANDMARKS[k].name}`, act: `go:lift:${k}` } : { text: '' }; }
+  if (s.floors >= 4 && !s.shafts.length) return { text: 'Add an elevator. Stairs only reach floor 4.', label: 'Build an elevator', act: 'go:lift:lift' };
+  if (s.floors < g.floors) return { ...floor, text: `Add ${plural(g.floors - s.floors, 'floor')}.` };
+  for (const t of g.types) if (!s.units.some((u) => u.t === t)) return { text: `Build a ${UNITS[t].name}.`, label: `Build a ${UNITS[t].name}`, act: `go:amenity:${t}` };
+  if (g.width && s.w < g.width) return wide;
+  if (g.roof && !s.roof) return { text: 'Build the Roof Garden.', label: 'Build the Roof Garden', act: 'go:amenity:roof' };
+  const p = G.people(s), empty = s.units.filter((u) => !u.ten && UNITS[u.t].rent).length;
+  if (p < g.people) {
+    const more = `${plural(g.people - p, 'more person', 'more people')} needed.`;
+    if (empty > 1) return { text: `${more} Fill your ${empty} empty units: lower rents attract people faster.`, label: 'Set rents', act: 'rents' };
+    const t = UNIT_TYPES.filter((q) => UNITS[q].star <= s.star && UNITS[q].people).sort((a, b) => UNITS[b].people - UNITS[a].people).find((q) => G.spots(s, q).length);
+    if (t && UNITS[t].people > 1) return { text: `${more} A ${UNITS[t].name} brings ${UNITS[t].people}.`, label: `Build a ${UNITS[t].name}`, act: `go:${UNITS[t].family}:${t}` };
+    if (!G.nextFloor(s).locked) return { ...floor, text: `${more} Your tower is full, so add a floor.` };
+    if (s.w < 14 && s.star >= WIDEN_STAR[s.w]) return { ...wide, text: `${more} Your tower is full, so widen it.` };
+    return { text: `${more} Your tower is full. Demolish a few small units and build bigger ones there.` };
+  }
+  if (G.average(s) < g.happy) return { text: `Raise happiness by ${Math.ceil(g.happy - G.average(s))}. Start with the least happy.`, label: 'See the least happy', act: 'rents' };
+  return { text: `Hold everything for ${G.days(3 - s.hold)}.` };
+}
+export const advise = (s: G.State) => (problem(s) ?? nextStep(s)).text;
 export function goalBlock(s: G.State): string { return G.goalLines(s).map((l) => `<div class="goal"><span class="row"><b>${l.label}</b><span class="${l.done ? 'good' : ''}">${l.done ? '✓ ' : ''}${l.need ? `${l.now} of ${l.need}` : l.now}</span></span>${bar(l.share * 100, l.done ? 'good' : 'ok')}</div>`).join(''); }
 function goalsSheet(): string {
-  const s = app.s, g = GOALS[s.star + 1], name = s.star === 5 ? 'The Skyline Crown' : `${s.star + 1} stars`;
+  const s = app.s, g = GOALS[s.star + 1], bad = problem(s), step = nextStep(s), name = s.star === 5 ? 'The Skyline Crown' : `${s.star + 1} stars`;
   return `<div class="grab"></div>${head(g ? `Next: ${name}` : 'The Skyline Crown is yours', `${esc(s.name)}, day ${s.day}`)}<div class="stars">${[1, 2, 3, 4, 5].map((n) => star(n <= s.star, 30)).join('')}</div>
-${g ? `${goalBlock(s)}<p class="tip"><b>Next step:</b> ${advise(s)}</p><p class="note">Hold all of these for 3 days${s.hold ? ` (${s.hold} done)` : ''}.${g.bonus ? ` You get ${usd(g.bonus)} and open` : ' You earn'} ${g.unlocks}.</p>` : `<p class="note">You did it on day ${s.starDays[6]}. Keep building, or start a new tower in Settings.</p>`}
-<div class="foot">${btn('Share my tower', 'postcard', 'main')}</div><div class="foot">${btn('Invite a friend', 'invite', 'plain')}${btn('Settings', 'settings', 'plain')}</div>`;
+${bad ? `<div class="alert">${face(20, 30)}<span><b>${bad.text}</b></span></div>${btn(bad.label!, bad.act!)}` : ''}
+${g ? `${goalBlock(s)}${step.act && step.act === bad?.act ? '' : `<div class="tip"><p><b>Next step:</b> ${step.text}</p>${step.act ? btn(step.label!, step.act, 'small') : ''}</div>`}<p class="note">Hold all of these for 3 days${s.hold ? ` (${s.hold} done)` : ''}.${g.bonus ? ` You get ${usd(g.bonus)} and open` : ' You earn'} ${g.unlocks}.</p>` : `<p class="note">You did it on day ${s.starDays[6]}. ${step.act ? '' : 'Keep building, or start a new tower in Settings.'}</p>${step.act ? `<div class="tip"><p><b>Landmarks: ${s.marks.length} of ${Object.keys(LANDMARKS).length}.</b> ${step.text}</p>${btn(step.label!, step.act, 'small')}</div>` : ''}`}
+<div class="foot">${btn('Share my tower', 'postcard', bad ? 'plain' : 'main')}</div><div class="foot">${btn('Invite a friend', 'invite', 'plain')}${btn('Settings', 'settings', 'plain')}</div>`;
 }
 function settingsSheet(): string {
   const t = (k: string, label: string, on: boolean, note = '') => `<button class="wide" role="switch" aria-checked="${on}" data-do="pref:${k}"><b>${label}</b><small>${note}</small><i class="switch${on ? ' on' : ''}"></i></button>`;

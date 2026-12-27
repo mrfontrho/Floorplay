@@ -2,7 +2,7 @@
  * Everything the game is allowed to ask the artwork for.
  * Redraw anything behind these functions; keep their names, sizes and arguments and the game will pick it up.
  */
-import type { UnitType } from '../game/data';
+import type { Landmark, UnitType } from '../game/data';
 import { UNITS } from '../game/data';
 import { C, ROOM, SLOT, FLOOR, type Hour } from './tokens';
 import { G, O, P, R, picture, type Setting } from './kit';
@@ -15,6 +15,7 @@ import { aquarium, bakery, club, data, daycare, hotel, hub, kiosk, loft, mansion
 import { arcade, clinic, jewel, micro, observe, pets, photo, solo, supply, sushi } from './rooms/small';
 import { atelier, climb, jungle, market, rocket, town } from './rooms/tall';
 import { boxes, closet, door1, door2, empty, leak, night } from './rooms/other';
+import { clock, helipad, neon, statue } from './landmarks';
 import { crane, garden, roof, stairs } from './exterior';
 import { car, cell } from './shaft';
 import { block, city, cloud, street, sun } from './scenery';
@@ -72,6 +73,9 @@ export const cabin = (riders: number, o: Setting = {}, crew = false) =>
 /** Roof line with the elevator huts. The picture is 24 wider than the tower and 74 tall; the roof slab sits at the bottom. */
 export const roofTop = (slots: number, huts: number[], tank: number | null, hasGarden: boolean, o: Setting = {}) =>
   picture(slots * SLOT + 24, 74, () => roof(12, 72, { slots, shafts: huts, tank }) + (hasGarden ? G(0, 72, garden(12 + 24, 12 + slots * SLOT - 24, huts.length ? 12 + (Math.max(...huts) + 3.4) * SLOT : undefined)) : ''), o);
+/** Roof landmarks, [wide, tall]. The neon sign is as wide as the tower allows. */
+export const LANDMARK_SIZE = { neon: [220, 215], clock: [60, 150], heli: [100, 110], statue: [60, 140] } as const;
+export const landmark = (k: Landmark, o: Setting = {}, w: number = LANDMARK_SIZE[k][0]) => picture(w, LANDMARK_SIZE[k][1], { neon: () => neon(w), clock, heli: helipad, statue }[k], o);
 /** Outside stairs for floors 1 to 4, `flights` floors tall, 30 wide, drawn so x = 30 touches the wall. */
 export const outsideStairs = (flights: number) => picture(30, flights * FLOOR + 20, () => G(30, 0, stairs(flights * FLOOR + 20, flights)));
 export const towerCrane = (jib: number, height: number) => { const h = Math.round(height / 18) * 18; return picture(jib + 50, h + 40, () => crane(34, h + 40, jib, h)); };

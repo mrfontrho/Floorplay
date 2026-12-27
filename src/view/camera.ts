@@ -5,6 +5,8 @@ export class Camera {
   top = 110; bottom = 110;
   private goal: { x: number; y: number; z: number } | null = null;
   slots = 7; floors = 1;
+  /** Extra height above the roof, for landmarks. */
+  above = 0;
   fitZoom(slots = this.slots) { const side = 82 - (slots - 7) * 1.6; return Math.min(1.42, Math.max(0.5, (Math.min(this.w, 560) - 22 - side) / (slots * SLOT))); }
   sx(wx: number) { return (wx - this.x) * this.z + this.w / 2; }
   sy(wy: number) { return (wy - this.y) * this.z + this.h / 2; }
@@ -14,7 +16,7 @@ export class Camera {
   homeX(z = this.fitZoom()) { return (this.slots * SLOT) / 2 + 26 / z; }
   /** Camera y that puts the ground just above the bottom bar. */
   groundY(z = this.z) { return 58 - (this.h / 2 - this.bottom) / z; }
-  roofY(z = this.z) { return -this.floors * FLOOR - 118 + (this.h / 2 - this.top) / z; }
+  roofY(z = this.z) { return -this.floors * FLOOR - 118 - this.above + (this.h / 2 - this.top) / z; }
   floorY(f: number, z = this.z, at = 0.42) { return -(f + 0.5) * FLOOR + (this.h / 2 - this.h * at) / z; }
   clampY(y: number, z = this.z) { const g = this.groundY(z), r = Math.min(g, this.roofY(z)); return Math.max(r, Math.min(g, y)); }
   go(to: Partial<{ x: number; y: number; z: number }>, now = false) {

@@ -3,6 +3,7 @@
  * Floors are zero-based in here (floor 0 is the ground floor); the screen adds one.
  */
 import {
+  LANDMARKS, LANDMARK_FLOORS, type Landmark,
   DOOR, GOALS, HOLD_DAYS, LEVEL_COST, MAX_FLOORS, MAX_SHAFTS, MAX_WIDTH, NEXT_WIDTH, REGULAR, REGULAR_DAYS,
   GUARD_MOOD, GUARD_QUIET, MAX_PROMOTERS, OPERATOR_BOOST, PROMOTER_RENT, RENT_LOCK, RENT_MAX, RENT_MIN, ROLES, ROOF_COST, ROOF_FLOORS, ROOF_STAR, ROOF_UPKEEP, SHAFT_BASE, SHAFT_FLOOR,
   SHAFT_UPKEEP, STAIR_ACCESS, START_CASH, START_WIDTH, STAY, UNITS, WANTS, WIDEN_STAR, RENOVATE_STAR,
@@ -28,7 +29,7 @@ export interface State {
   units: Unit[]; shafts: Shaft[]; staff: Record<Role, number>; clean: number; repair: number;
   /** Days of hands-on help the player has left in the bank. */
   help: { clean: number; repair: number };
-  roof: boolean; hold: number; neg: number; loan: number; rescues: number; moveouts: number; nextId: number;
+  roof: boolean; marks: Landmark[]; hold: number; neg: number; loan: number; rescues: number; moveouts: number; nextId: number;
   event: GameEvent | null; nextEvent: number; effects: Effect[]; broken: number; autoRent: boolean;
   tut: number; earned: number; best: number; seen: number; starDays: number[]; asked: Record<string, boolean>;
 }
@@ -59,7 +60,7 @@ export function newGame(seed = 1, name = 'Floorplay Tower'): State {
   const s: State = {
     v: 1, name, rng: seed | 0, day: 1, t: 0.1, cash: START_CASH, star: 1, w: START_WIDTH, floors: 1, units: [], shafts: [],
     staff: { cleaner: 0, tech: 0, op: 0, promo: 0, desk: 0, mgr: 0, guard: 0 }, clean: 100, repair: 100, help: { clean: 4, repair: 4 },
-    roof: false, hold: 0, neg: 0, loan: 0, rescues: 0, moveouts: 0, nextId: 1, event: null, nextEvent: 11, effects: [], broken: -1,
+    roof: false, marks: [], hold: 0, neg: 0, loan: 0, rescues: 0, moveouts: 0, nextId: 1, event: null, nextEvent: 11, effects: [], broken: -1,
     autoRent: false, tut: 0, earned: 0, best: 0, seen: 0, starDays: [0, 0], asked: {},
   };
   const lena = makeUnit(s, 'studio', 0, 5);
@@ -409,7 +410,8 @@ function checkStar(s: State, news: News[]) {
 
 // ---------------------------------------------------------------- events
 function events(s: State, news: News[]) {
-  if (s.event && s.day >= s.event.day + 2) answerEvent(s, false);
+  // A visitor waits at the door until the player answers, unless the tenant they came about has gone.
+  if (s.event?.unit !== undefined && !s.units.some((u) => u.id === s.event!.unit && u.ten)) s.event = null;
   if (s.event || s.day < s.nextEvent || s.day < 11) return;
   s.nextEvent = s.day + 5 + Math.floor(rand(s) * 3);
   const tens = s.units.filter((u) => u.ten);
@@ -433,12 +435,17 @@ function events(s: State, news: News[]) {
   s.event = e;
   news.push({ k: 'event' });
 }
-/** yes = the first choice on the card. An unanswered card counts as no. */
+/** Which face the visitor at the door has, on the street and on the card. */
+export function visitorLook(s: State): number {
+  const e = s.event, u = e && s.units.find((q) => q.id === e.unit);
+  return e?.kind === 'critic' ? 4 : u ? u.look % 40 : e?.kind === 'fair' ? 5 : e?.kind === 'cold' ? 7 : 6;
+}
+/** yes = the first choice on the card. */
 export function answerEvent(s: State, yes: boolean): boolean {
   const e = s.event;
   if (!e) return false;
   if (yes && e.cost && s.cash < e.cost) return false;
-  s.event = null;
+  s.event = null; s.nextEvent = Math.max(s.nextEvent, s.day + 3);
   if (yes && e.cost) s.cash -= e.cost;
   const add = (kind: Effect['kind'], length: number, amount: number, ids?: number[]) => s.effects.push({ kind, until: s.day + length, amount, ids });
   if (e.kind === 'fair' && yes) add('customers', 3, 1.5);
@@ -598,6 +605,14 @@ export function addRoof(s: State): Result {
   refresh(s);
   return yes;
 }
+export function addLandmark(s: State, k: Landmark): Result {
+  if (s.marks.includes(k)) return no('You already have one.');
+  if (s.floors < LANDMARK_FLOORS) return no(`Needs ${LANDMARK_FLOORS} floors.`);
+  const p = pay(s, LANDMARKS[k].cost);
+  if (!p.ok) return p;
+  s.cash -= LANDMARKS[k].cost; s.marks.push(k);
+  return yes;
+}
 export function hire(s: State, r: Role, n: 1 | -1): Result {
   if (ROLES[r].star > s.star) return no(`Opens at ${ROLES[r].star} stars.`);
   if (n > 0 && s.cash < 0) return no('You are in debt. Get back above $0 first.');
@@ -623,6 +638,37 @@ export function away(s: State, minutes: number) {
   const used = clamp(minutes, 0, cap), d = used / 30;
   const amount = Math.max(0, Math.round(Math.max(0, money(s).net) * d * rate));
   return { minutes: used, days: d, rate, amount, capped: minutes > cap };
+}
+
+// ---------------------------------------------------------------- what is wrong
+export type Trouble = { n: number; who: string } & ({ k: 'rent' | 'access' | 'quiet' | 'care' | 'customers' | 'roof' } | { k: 'want'; label: string; t: UnitType });
+/** What makes the most tenants want to leave, if it is more than one odd case. Only things the player can do something about now. */
+export function trouble(s: State): Trouble | null {
+  const found = new Map<string, { t: Trouble; fams: Set<string> }>(), tens = s.units.filter((u) => u.ten && def(u).family !== 'amenity');
+  const cause = (u: Unit): Omit<Trouble, 'n' | 'who'> & { label?: string; t?: UnitType } => {
+    if (u.S >= STAY) return { k: 'rent' };
+    for (const [part] of Object.entries(u.parts).sort((a, b) => a[1] - b[1])) {
+      if (part !== 'nearby') return { k: part as 'access' };
+      if (def(u).family === 'shop') return { k: 'customers' };
+      for (const w of WANTS[u.t] ?? []) {
+        if (wantMet(s, u, w)) continue;
+        const t = w.types?.filter((q) => UNITS[q].star <= s.star).sort((a, b) => UNITS[a].cost - UNITS[b].cost)[0];
+        if (t) return { k: 'want', label: w.label, t };
+        if (w.access) return { k: 'access' };
+        if (w.roof && s.star >= ROOF_STAR && s.floors >= ROOF_FLOORS) return { k: 'roof' };
+      }
+    }
+    return { k: 'care' };
+  };
+  for (const u of tens) {
+    if (u.H >= STAY) continue;
+    const c = cause(u), key = c.k + (c.label ?? ''), at = found.get(key) ?? { t: { ...c, n: 0, who: '' } as Trouble, fams: new Set<string>() };
+    at.t.n++; at.fams.add(def(u).family); found.set(key, at);
+  }
+  const top = [...found.values()].sort((a, b) => b.t.n - a.t.n)[0];
+  if (!top || (top.t.n < 2 && tens.length > 9)) return null;
+  top.t.who = top.fams.size === 1 ? [...top.fams][0] : 'tenant';
+  return top.t;
 }
 
 // ---------------------------------------------------------------- placement advice

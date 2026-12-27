@@ -162,7 +162,7 @@ The tower shows only exceptions. People queuing for an elevator fidget first, th
 The interface borrows from the building: enamel plates at the top and an **elevator button panel** at the bottom.
 
 - **Top plates** (48px high, below the notch): cash and daily profit; day, stars and the speed button; happiness and people. The speed button steps through pause, 1x, 2x and 4x, and turns gold with a pause mark while a sheet is open.
-- **Bottom panel:** Rents, Staff, **Build**, Views, Goals. Build is the 60px marigold button in the middle. The others have 72 by 68px touch areas.
+- **Bottom panel:** Staff, **Build**, Goals. Rents and Views open from the money and happiness plates at the top. Build is the 60px marigold button in the middle. The others have 72 by 68px touch areas.
 - **Add floor** hangs from the crane. **Widen** stands on the vacant lot. Both are also first in the Build sheet.
 - **Bottom sheets** slide the tower so the chosen unit stays visible above. Swipe down, tap the tower or tap the cross to close.
 - **Rent sheet:** four rows (Access, Quiet, Care, Nearby), each with its cause, a bar and a jump to that cause. The worst is tinted. Below, rent moves in 10% steps from 70% to 150% of market, for one unit or all of a type. **Now** and **New** sit side by side: rent, happiness and what will happen, in words. It all fits without scrolling. Move, renovate and demolish are behind More.

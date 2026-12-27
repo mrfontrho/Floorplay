@@ -3,7 +3,7 @@ import qrcode from 'qrcode-generator';
 import { app } from './app';
 import * as G from './game/engine';
 import { stats } from './view/bitmaps';
-import { TowerView } from './view/tower';
+import { TowerView, aboveRoof } from './view/tower';
 export const LINK = 'https://mrfontrho.github.io/Floorplay/';
 export function drawQR(c: CanvasRenderingContext2D, text: string, x: number, y: number, size: number) {
   const q = qrcode(0, 'M'); q.addData(text); q.make();
@@ -17,7 +17,7 @@ export async function makePostcard(): Promise<Blob> {
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const v = new TowerView(cv); v.dpr = 1; const cam = v.cam;
   cam.w = W; cam.h = H; cam.slots = s.w; cam.floors = s.floors;
-  const tall = s.floors * 68 + 150, wide = s.w * 28 + 90, roomH = H - 330 - 340;
+  const tall = s.floors * 68 + 150 + aboveRoof(s), wide = s.w * 28 + 90, roomH = H - 330 - 340;
   cam.z = Math.min(4.6, roomH / tall, 900 / wide); cam.x = (s.w * 28) / 2 + 8;
   cam.y = 58 - (H / 2 - 300) / cam.z;
   await document.fonts.ready;

@@ -1,4 +1,4 @@
-import { UNITS, ROLES } from './game/data';
+import { LANDMARKS, UNITS, ROLES } from './game/data';
 import { newGame, refresh, type State } from './game/engine';
 const KEY = 'floorplay-save-v1', BROKEN = 'floorplay-save-unreadable', PREFS = 'floorplay-prefs-v1';
 export interface Prefs { sound: boolean; calm: boolean; large: boolean; installSeen: boolean }
@@ -14,7 +14,7 @@ export function read(text: string): State {
   for (const k of ['cash', 'day', 'star', 'w', 'floors', 't', 'clean', 'repair', 'nextId', 'loan'] as const) if (!num(raw[k])) throw Error('This save is damaged.');
   if (raw.floors < 1 || raw.floors > 30 || ![7, 9, 11, 14].includes(raw.w) || raw.star < 1 || raw.star > 6 || !Array.isArray(raw.units) || !Array.isArray(raw.shafts) || raw.shafts.length > 4) throw Error('This save is damaged.');
   // Jobs that did not exist when the tower was saved start with nobody hired.
-  const s: State = { ...base, ...raw, staff: { ...base.staff, ...raw.staff } };
+  const s: State = { ...base, ...raw, staff: { ...base.staff, ...raw.staff }, marks: Array.isArray(raw.marks) ? [...new Set<keyof typeof LANDMARKS>(raw.marks)].filter((k) => Object.hasOwn(LANDMARKS, k)) : [] };
   for (const u of s.units) if (!UNITS[u.t] || !num(u.f) || !num(u.x) || !num(u.rent) || !num(u.id)) throw Error('This save is damaged.');
   for (const h of s.shafts) if (!num(h.x) || !num(h.lo) || !num(h.hi) || !num(h.built) || !num(h.level)) throw Error('This save is damaged.');
   for (const r of Object.keys(ROLES) as (keyof typeof ROLES)[]) if (!num(s.staff?.[r])) throw Error('This save is damaged.');

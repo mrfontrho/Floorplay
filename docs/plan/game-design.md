@@ -187,7 +187,7 @@ All targets must hold for 3 days in a row. Stars are never taken away.
 | 5 | 190 | 75 | 22 | Gym, Roof Garden | 30 floors, the final goal | $30,000 |
 | **Skyline Crown** | 265 | 75 | 30 | 14 wide | Crown on the roof, special postcard, free play | |
 
-**Events:** about one every 6 days, one at a time, only while playing. Never during the first 10 days.
+**Events:** about one every 6 days, one at a time, only while playing. Never during the first 10 days. A visitor waits at the front door (or by the bottom bar when the door is out of sight) until the player taps them. Nothing is decided for the player, and nobody new comes while one waits.
 
 | Event | Choice |
 |---|---|
@@ -199,6 +199,23 @@ All targets must hold for 3 days in a row. Stars are never taken away.
 | Good neighbor | A Regular asks for a small favour and gives a gift in return |
 
 **Late game (4 and 5 stars):** Penthouses, Renovate, a fourth elevator, re-zoning and turning tenants into Regulars. **Endgame:** the five-star ceremony, then the climb from 22 to 30 floors for the Skyline Crown. After that, free play with medals (all Regulars, 90 happiness, no elevator over 70%). A second building comes after version 1.
+
+### Simpler screens and landmarks, added after a play test
+
+- **Goals starts with the tenants.** If something makes several tenants unhappy, it comes first with a button to the cure (`trouble` in the engine). The next step only suggests things that can be done now.
+- **Warnings are grouped:** one message for everybody, at most every 3 days. Unhappy rooms show a small face; the three closest to leaving show a countdown.
+- **Build stays open** after building, ready for the next one. The newest buildings come first and only the next locked one shows.
+- **Rents** shows profit, the five least happy tenants, and Low, Fair or High (80, 100 or 120% of market) for each type. Exact rents are still on each tenant's own screen.
+- **The bottom bar** has Staff, Build and Goals. Money opens Rents, and the face opens Views.
+
+| Roof landmark (needs 30 floors) | Cost |
+|---|---|
+| Neon Sign with the tower's name | $150,000 |
+| Giant Clock, shows the time of day | $400,000 |
+| Helipad | $900,000 |
+| Golden Cat | $2,000,000 |
+
+They change nothing but the view and the postcard. They give the money earned after the Skyline Crown somewhere to go.
 
 ### Tall and small buildings, added after play feedback
 

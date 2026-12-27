@@ -37,6 +37,7 @@ Art units, not pixels. A 390px phone shows them at 0.8 to 1.4 times.
 - Rooms are `slots * 28` by 62, with (0, 0) at the top left. The floor line is at **y = 58**.
 - Tall buildings are one picture over all their floors: **130 high for two floors, 198 for three** (`roomHeight`). The floor line is 4 units above the bottom. They live in `rooms/tall.ts`.
 - Slots: newsstand, workshop 1. Studio, shop, laundry, bakery, meeting hub 2. Family, shared house, small office, café, lounge, daycare 3. Corner condo, loft, storage, data center, restaurant, nightclub, gym 4. Hotel, spa 5. Penthouse, big office, cinema, aquarium 6. Mansion, TV studio 7. `UNITS` in `src/game/data.ts` always has the current list.
+- Roof landmarks live in `landmarks.ts`, sized by `LANDMARK_SIZE`. The game draws the clock hands, the rotor and the tower's name itself, at the spots named in that file.
 - A person is about 30 tall with (0, 0) between the feet.
 - Rooms are clipped to their own rectangle.
 

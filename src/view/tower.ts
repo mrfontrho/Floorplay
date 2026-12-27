@@ -14,6 +14,8 @@ export interface Scene {
   born: Map<string, number>;
   now: number; calm: boolean; jobs: Job[]; hint: { f: number; x: number; w: number; label: string } | null;
 }
+/** How far the tallest thing on the roof reaches past the usual roof line. */
+export const aboveRoof = (s: G.State) => Math.max(0, ...s.marks.map((k) => A.LANDMARK_SIZE[k][1] - 80)) + (s.star >= 6 && s.marks.length ? 40 : 0);
 export interface Job { kind: 'clean' | 'repair'; f: number; x: number }
 interface Pop { text: string; x: number; y: number; at: number; good: boolean }
 interface Walk { kind: A.Walker; look: number; x: number; f: number; dir: 1 | -1; until: number; speed: number }
@@ -76,7 +78,7 @@ export class TowerView {
   draw(sc: Scene, dt: number) {
     tick();
     const { s } = sc, c = this.ctx, cam = this.cam, W = s.w * SLOT;
-    cam.slots = s.w; cam.floors = s.floors;
+    cam.slots = s.w; cam.floors = s.floors; cam.above = aboveRoof(s);
     const night = nightOf(s.t), dusk = duskOf(s.t);
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.sky(s.t, night, dusk, sc.now);
@@ -126,9 +128,11 @@ export class TowerView {
       }
     }
     for (const h of s.shafts) for (let f = Math.max(bottomRow, 1); f <= Math.min(topRow, h.built); f++) { c.fillStyle = f < h.lo || f > h.hi ? C.brickLine : C.shaft; c.fillRect(h.x * SLOT + 3.4, -f * FLOOR - 6, SLOT - 6.8, 6); }
+    this.landmarks(s, night, time);
     this.roof(s, night);
     this.staffing(sc, dt);
     if (nearGround) this.strollers(sc, dt, night);
+    if (nearGround && s.event) this.person({ kind: 'visitor', look: G.visitorLook(s), x: 4 * SLOT, f: 0, dir: 1, until: 0, speed: 0 }, 13, sc.now, sc.calm, true);
     A.weather(c, cam.wx(0), cam.wx(cam.w), cam.wy(0), Math.min(20, cam.wy(cam.h)), -s.floors * FLOOR, W, night, time);
     this.numbers(sc, bottomRow, topRow, W);
     if (sc.mode !== 'none') this.overlay(sc, bottomRow, topRow);
@@ -275,7 +279,25 @@ export class TowerView {
     const tank = s.roof ? null : huts.includes(1) || huts.includes(2) || huts.includes(0) ? s.w - 1 : 1;
     this.fade(`roof${s.w}|${huts}|${tank}|${s.roof}`, (n) => A.roofTop(s.w, huts, tank, s.roof, { night: n }), W + 24, 74, -12, -s.floors * FLOOR - 72, night);
     if (s.floors < 30) { const jib = Math.min(W * 0.62, 190), h = 108; this.img(`crane${Math.round(jib)}`, () => A.towerCrane(Math.round(jib), h), Math.round(jib) + 50, h + 40, -46, -s.floors * FLOOR - 6 - (h + 40)); }
-    if (s.star >= 6) this.text('♛', W / 2, -s.floors * FLOOR - 92, 40, C.gold, { stroke: C.ink });
+    if (s.star >= 6) this.text('♛', W / 2, -s.floors * FLOOR - (s.marks.length ? 40 + Math.max(...s.marks.map((k) => A.LANDMARK_SIZE[k][1])) : 92), 40, C.gold, { stroke: C.ink });
+  }
+  /** Landmarks stand behind the elevator huts and the garden: clock left, cat in the middle, helipad right, sign above them all. */
+  private landmarks(s: G.State, night: number, time: number) {
+    const c = this.ctx, W = s.w * SLOT, base = -s.floors * FLOOR - 4, has = (k: (typeof s.marks)[number]) => s.marks.includes(k);
+    const put = (k: (typeof s.marks)[number], x: number, w: number = A.LANDMARK_SIZE[k][0]) => { const h = A.LANDMARK_SIZE[k][1]; this.fade(`mark${k}${w}`, (n) => A.landmark(k, { night: n }, w), w, h, x, base - h, night); return base - h; };
+    if (has('neon')) {
+      const w = Math.min(300, W - 20), x = (W - w) / 2, y = put('neon', x, w), size = Math.min(34, (w - 28) / Math.max(4, s.name.length * 0.46));
+      if (night > 0.05) { c.globalAlpha = night * 0.5; this.text(s.name, W / 2, y + 28, size, '#FF3D9A', { stroke: '#FF3D9A' }); c.globalAlpha = 1; }
+      this.text(s.name, W / 2, y + 28, size, mixHex('#FFC23C', '#FFE3F2', night));
+    }
+    if (has('clock')) {
+      const y = put('clock', 12) + 58, h = hourOf(s.t);
+      c.strokeStyle = C.ink; c.lineCap = 'round';
+      for (const [turn, len, lw] of [[(h % 12) / 12, 8.5, 2.6], [h % 1, 13, 1.7]]) { const a = turn * Math.PI * 2; c.lineWidth = lw; c.beginPath(); c.moveTo(42, y); c.lineTo(42 + Math.sin(a) * len, y - Math.cos(a) * len); c.stroke(); }
+      c.lineCap = 'butt';
+    }
+    if (has('statue')) put('statue', (72 + W - 104) / 2 - 30);
+    if (has('heli')) { const y = put('heli', W - 104) + 24, r = 12 + 22 * Math.abs(Math.cos(time * 7)); c.strokeStyle = C.ink; c.lineWidth = 2.2; c.beginPath(); c.moveTo(W - 58 - r, y); c.lineTo(W - 58 + r, y); c.stroke(); }
   }
   /** Where the crane's hook hangs: the Add floor sign goes here. */
   hook(s: G.State) { const jib = Math.min(s.w * SLOT * 0.62, 190); return { x: this.cam.sx(-12 + jib), y: this.cam.sy(-s.floors * FLOOR - 6 - 106) }; }
@@ -378,9 +400,10 @@ export class TowerView {
     }
     if (sc.dim || sc.mode !== 'none') return;
     const bob = sc.calm ? 0 : Math.sin(beat % 2 ? sc.now * 3 : sc.now * 3) * 1.6, size = Math.max(1, 0.8 / this.cam.z);
-    let shown = 0;
-    for (const u of s.units) {
-      const d = G.leaving(u); if (!d || d > 15 || shown >= 8) continue; shown++;
+    // A small face on everyone unhappy, and a countdown on the few about to go.
+    const soon = s.units.map((u) => ({ u, d: G.leaving(u) })).filter((q) => q.d).sort((a, b) => a.d - b.d);
+    for (const [i, { u, d }] of soon.entries()) {
+      if (d > 5 || i > 2) { const k = Math.max(0.62, 0.5 / this.cam.z); this.img('facebad', () => A.faceIcon('bad'), 24, 24, (u.x + UNITS[u.t].slots) * SLOT - 24 * k - 2, -(G.topOf(u) + 1) * FLOOR + 2, k); continue; }
       const x = (u.x + UNITS[u.t].slots / 2) * SLOT, y = -(u.f + 1) * FLOOR + 40 + bob;
       this.img('leave', () => A.pinIcon('up', '#FF9C8A'), 34, 44, x - 17 * size, y - 42 * size, size);
       c.fillStyle = '#FF9C8A'; c.beginPath(); c.arc(x - 0.6, y - 21 * size, 11 * size, 0, 7); c.fill(); this.text(`${d}d`, x - 0.6, y - 20.4 * size, 12.5 * size, C.ink);

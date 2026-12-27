@@ -1,13 +1,13 @@
 /** Puts the interface on the page and connects its buttons. */
 import * as A from '../art';
 import { app, type Tab } from '../app';
-import { UNITS, WIDEN_STAR, widenCost, type Role, type UnitType } from '../game/data';
+import { LANDMARKS, UNITS, WIDEN_STAR, widenCost, type Landmark, type Role, type UnitType } from '../game/data';
 import * as G from '../game/engine';
 import { askInstall, installed, onInstallChange } from '../install';
 import { LINK, makePostcard } from '../postcard';
 import { importCode, prefs, savePrefs } from '../save';
 import * as sound from '../sound';
-import type { ViewMode } from '../view/tower';
+import { aboveRoof, type ViewMode } from '../view/tower';
 import { cardHTML } from './cards';
 import { art, btn, cash, coin, esc, face, icon, signed, star, usd } from './kit';
 import { MAP, sheetHTML } from './sheets';
@@ -36,7 +36,7 @@ function top(): string {
 function bottom(): string {
   const s = app.s, need = G.loads(s), short = (s.units.length > 8 || s.shafts.length > 0) ? (['cleaner', 'tech'] as Role[]).filter((r) => s.staff[r] < need[r as 'cleaner'] - 0.05).length : 0, leaving = s.units.filter((u) => { const d = G.leaving(u); return d && d <= 15; }).length;
   const b = (act: string, name: string, ic: A.IconName, badge = 0) => `<button data-do="${act}"><span class="round">${icon(ic, 24, A.C.paper)}${badge ? `<em>${badge}</em>` : ''}</span>${name}</button>`;
-  return b('rents', 'Rents', 'rent', leaving) + b('staff', 'Staff', 'staff', short) + `<button class="buildbtn" data-do="build"><span>${icon('build', 34)}</span>Build</button>` + b('views', 'Views', 'view') + b('goals', 'Goals', 'goal');
+  return b('staff', 'Staff', 'staff', short) + `<button class="buildbtn" data-do="build"><span>${icon('build', 34)}</span>Build</button>` + b('goals', 'Goals', 'goal', leaving);
 }
 function bubble(): string {
   if (app.sheet || app.cards.length || app.mode !== 'none') { if (app.toast && app.now() < app.toast.until && !app.cards.length) return toastHTML(); return ''; }
@@ -48,7 +48,7 @@ function toastHTML() { const t = app.toast!; return `<div class="toast ${t.tone 
 function signs(): string {
   const s = app.s; if (app.sheet || app.mode !== 'none') return '';
   const f = G.nextFloor(s), w = s.w < 14;
-  return (f.locked === 'full' ? '' : `<button id="hook" class="sign gold${f.locked ? ' off' : s.cash < f.total ? ' poor' : ''}${s.tut === 2 ? ' pulse' : ''}" data-do="addfloor"><b>Add floor ${s.floors + 1}</b><span>${f.locked ? `At ${s.star + 1} stars` : usd(f.total)}</span></button>`)
+  return (s.event && !app.cards.length ? `<button id="guest" data-do="guest" aria-label="A visitor is at the door. Talk to them">${art('por' + G.visitorLook(s), () => A.portrait(G.visitorLook(s)), 46)}<em>!</em></button>` : '') + (f.locked === 'full' ? '' : `<button id="hook" class="sign gold${f.locked ? ' off' : s.cash < f.total ? ' poor' : ''}${s.tut === 2 ? ' pulse' : ''}" data-do="addfloor"><b>Add floor ${s.floors + 1}</b><span>${f.locked ? `At ${s.star + 1} stars` : usd(f.total)}</span></button>`)
     + (w ? `<button id="lot" class="sign lot" data-do="widensign"><b>Widen</b><span>${s.star < WIDEN_STAR[s.w] ? `${WIDEN_STAR[s.w]} ${star(true, 14)}` : usd(widenCost(s.w, s.floors))}</span></button>` : '');
 }
 function views(): string {
@@ -60,7 +60,7 @@ function list(): string {
   return `<h2>${esc(s.name)}, floor by floor</h2><ul>${Array.from({ length: s.floors }, (_, i) => s.floors - 1 - i).map((f) => `<li>Floor ${f + 1}: ${s.units.filter((u) => u.f === f).sort((a, b) => a.x - b.x).map((u) => `<button data-do="unit:${u.id}">${UNITS[u.t].family === 'amenity' ? UNITS[u.t].name : u.ten ? `${esc(u.name)}, ${UNITS[u.t].name}, happiness ${Math.round(u.H)}` : `${UNITS[u.t].name}, for rent`}</button>`).join(' ') || 'nothing built'}</li>`).join('')}</ul>`;
 }
 /** How far each row of building cards was scrolled, kept while the menu is closed. */
-const rowAt: Record<string, number> = {}; let rowTab = '';
+const rowAt: Record<string, number> = {}; let rowTab = '', rowPick: string | null = null, rowStar = 0;
 let lastCard = '', touching = false, scrolled = 0, owed = false;
 /** A repaint caused by the clock waits while a finger is down or a row is scrolling, so no tap is lost. */
 const busy = () => touching || performance.now() - scrolled < 200;
@@ -71,8 +71,10 @@ function paint() {
   document.documentElement.classList.toggle('large', prefs.large); document.documentElement.classList.toggle('calm', app.calm);
   put('top', top()); put('bottom', app.sheet || app.mode !== 'none' ? '' : bottom()); put('signs', signs()); put('views', views());
   const sh = app.sheet; parts.sheet.dataset.k = sh?.k ?? ''; put('sheet', sheetHTML()); parts.sheet.classList.toggle('open', !!sh);
-  if (sh?.k === 'build') { app.noteBuild(); if (sh.tab !== rowTab) { const r = parts.sheet.querySelector<HTMLElement>('.cards'); if (r) { r.scrollLeft = rowAt[sh.tab] ?? 0; const on = r.querySelector<HTMLElement>('.card.on'), a = r.getBoundingClientRect(), c = on?.getBoundingClientRect(); if (c && (c.left < a.left || c.right > a.right)) r.scrollLeft += c.left - a.left - (a.width - c.width) / 2; } } }
-  rowTab = sh?.k === 'build' ? sh.tab : '';
+  // New buildings go to the front, so start there after a new star.
+  if (app.s.star !== rowStar) { rowStar = app.s.star; for (const k in rowAt) delete rowAt[k]; }
+  if (sh?.k === 'build') { app.noteBuild(); if (sh.tab !== rowTab || sh.pick !== rowPick) { const r = parts.sheet.querySelector<HTMLElement>('.cards'); if (r) { if (sh.tab !== rowTab) r.scrollLeft = rowAt[sh.tab] ?? 0; const on = r.querySelector<HTMLElement>('.card.on'), a = r.getBoundingClientRect(), c = on?.getBoundingClientRect(); if (c && (c.left < a.left || c.right > a.right)) r.scrollLeft += c.left - a.left - (a.width - c.width) / 2; } } }
+  rowTab = sh?.k === 'build' ? sh.tab : ''; rowPick = sh?.k === 'build' ? sh.pick : null;
   const c = app.cards[0], html = c ? cardHTML(c) : ''; if (c && !html) { app.cards.shift(); paint(); return; }
   put('card', html ? `<div class="paper" role="dialog" aria-modal="true" data-keep="paper">${html}</div>` : ''); parts.card.classList.toggle('open', !!html);
   if (c?.k === 'postcard' && lastCard !== 'postcard') void drawPostcard(); lastCard = c?.k ?? '';
@@ -86,6 +88,8 @@ function frame() {
   const hook = document.getElementById('hook'), lot = document.getElementById('lot'), clock = document.getElementById('clock');
   if (hook) { const p = v.hook(s), w = hook.offsetWidth, x = Math.max(w / 2 + 6, Math.min(cam.w - w / 2 - 6, p.x)), y = Math.max(74 + parts.bubble.offsetHeight + (parts.bubble.offsetHeight ? 6 : 24), p.y + 26); const gone = p.y + 26 > cam.h - 150 || cam.sy(-s.floors * 68) < 96; hook.style.transform = `translate(${x - w / 2}px,${y}px)`; hook.style.setProperty('--rope', `${Math.max(0, Math.min(60, y - p.y))}px`); hook.style.visibility = gone ? 'hidden' : ''; }
   if (lot) { const w = lot.offsetWidth, x = Math.min(cam.w - w - (parts.strip.classList.contains('open') ? 34 : 4), cam.sx(s.w * 28 + 8)), y = cam.sy(0) - lot.offsetHeight + 26; lot.style.transform = `translate(${x}px,${y}px)`; lot.style.visibility = y > cam.h || y < 60 ? 'hidden' : ''; }
+  // The visitor's bubble hangs over the front door, or waits by the bottom bar when the door is out of sight.
+  const guest = document.getElementById('guest'); if (guest) { const y = cam.sy(-24) - 62, low = cam.h - parts.bottom.offsetHeight - 78, away = y > low || y < 130; guest.classList.toggle('away', away); guest.style.transform = away ? `translate(10px,${low}px)` : `translate(${Math.max(6, Math.min(cam.w - 62, cam.sx(4 * 28) - 28))}px,${y}px)`; }
   if (clock) clock.style.transform = `scaleX(${s.t})`;
   const tall = (s.floors * 68 + 120) * cam.z > cam.h * 0.86 && !app.sheet && app.mode === 'none' && !app.cards.length; parts.strip.classList.toggle('open', tall);
   if (tall) { const F = s.floors, a = Math.max(0, -cam.wy(cam.h - 100) / 68), b = Math.min(F, -cam.wy(100) / 68), w = parts.strip.firstElementChild!.children; (w[0] as HTMLElement).textContent = String(F); const win = w[1].firstElementChild as HTMLElement; win.style.bottom = `${(a / F) * 100}%`; win.style.height = `${(Math.max(0.6, b - a) / F) * 100}%`; }
@@ -113,9 +117,14 @@ function run(what: string, el: HTMLElement) {
   const [k, a = '', b = ''] = what.split(':'), s = app.s, sh = app.sheet, n = Number(a);
   switch (k) {
     case 'close': keepName(); app.close(); break;
-    case 'rents': case 'staff': case 'goals': case 'settings': case 'backup': app.closeCardIfAny(); app.open({ k }); break;
+    case 'rents': case 'staff': case 'goals': case 'settings': case 'backup': if (k === 'rents') s.asked.plates = true; app.closeCardIfAny(); app.open({ k }); break;
     case 'build': app.resumeBuild(); break;
     case 'views': case 'view': sound.play('tap'); app.sheet = null; app.placing = null; app.mode = k === 'views' ? 'happy' : (a as ViewMode); paint(); break;
+    case 'guest': if (s.event) { s.asked.guest = true; sound.play('tap'); app.cards.push({ k: 'event' }); paint(); } break;
+    case 'go': app.openBuild(a as Tab, b || null); if (b === 'roof') { app.toRoof(); paint(); } break;
+    case 'ledger': if (sh?.k === 'rents') { sh.ledger = !sh.ledger; paint(); } break;
+    case 'alltypes': if (sh?.k === 'rents') { sh.types = true; paint(); } break;
+    case 'buymark': { const m = a as Landmark; if (app.act(() => G.addLandmark(s, m), { done: `${LANDMARKS[m].name} built.`, undo: true, sfx: 'star' })) { app.close(); app.view.cam.above = aboveRoof(s); app.view.cam.go({ y: app.view.cam.roofY() }); } break; }
     case 'viewoff': app.mode = 'none'; paint(); break;
     case 'speed': sound.play('tap'); if (app.held) { if (sh) app.close(); break; } app.speed = app.speed === 0 ? 1 : app.speed === 1 ? 2 : app.speed === 2 ? 4 : 0; paint(); break;
     case 'addfloor': { const f = G.nextFloor(s); if (f.locked && !sh) app.say(`Floor ${s.floors + 1} opens at ${f.locked}. See Goals.`); else app.addFloor(); break; }
@@ -135,7 +144,7 @@ function run(what: string, el: HTMLElement) {
     case 'scope': if (sh?.k === 'unit') { sh.all = !!n; paint(); } break;
     case 'rent': if (sh?.k === 'unit') { sh.rent = Math.round(G.clamp(sh.rent + n * 0.1, 0.7, 1.5) * 10) / 10; sound.play('tap'); paint(); } break;
     case 'setrent': if (sh?.k === 'unit') { const u = s.units.find((q) => q.id === sh.id)!; if (app.act(() => G.setRent(s, u, sh.rent, sh.all), { done: sh.all ? `Every ${UNITS[u.t].name} is now ${Math.round(sh.rent * 100)}% of market.` : 'New rent set.', undo: true, sfx: 'coin' })) app.close(); } break;
-    case 'kind': { const t = a as UnitType, us = s.units.filter((u) => u.t === t), avg = us.reduce((m, u) => m + u.rent, 0) / us.length; const to = Math.round(G.clamp(avg + Number(b) * 0.1, 0.7, 1.5) * 10) / 10; app.act(() => G.setRent(s, us[0], to, true), { done: `${UNITS[t].name} rents set to ${Math.round(to * 100)}%.`, undo: true, sfx: 'tap' }); break; }
+    case 'level': { const t = a as UnitType, us = s.units.filter((u) => u.t === t); app.act(() => G.setRent(s, us.find((u) => !u.ten || s.day >= u.lock) ?? us[0], Number(b), true), { done: `${UNITS[t].name} rents set to ${Math.round(Number(b) * 100)}%.`, undo: true, sfx: 'tap' }); break; }
     case 'move': if (sh?.k === 'unit') app.startMove(s.units.find((q) => q.id === sh.id)!); break;
     case 'renovate': if (sh?.k === 'unit') { const u = s.units.find((q) => q.id === sh.id)!; if (app.act(() => G.renovate(s, u), { done: 'Renovated.', undo: true, sfx: 'build' })) { sh.more = false; paint(); } } break;
     case 'demolish': if (sh?.k === 'unit') { if (!sh.sure) { sh.sure = true; paint(); break; } const u = s.units.find((q) => q.id === sh.id)!; if (app.act(() => G.demolish(s, u), { done: `${UNITS[u.t].name} demolished.`, undo: true, sfx: 'floor' })) app.close(); } break;
