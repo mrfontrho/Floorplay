@@ -161,10 +161,12 @@ ${s.staff.mgr ? `<button class="wide" data-do="auto"><b>Manager sets rents: ${s.
 }
 
 // ---------------------------------------------------------------- money
-function rentsSheet(): string {
+function rentsSheet(sh: Extract<Sheet, { k: 'rents' }>): string {
   const s = app.s, m = G.money(s), kinds = UNIT_TYPES.filter((t) => UNITS[t].rent && s.units.some((u) => u.t === t));
   const line = (a: string, v: number) => `<span class="row"><span>${a}</span><b>${signed(v)}</b></span>`;
-  const list = s.units.filter((u) => UNITS[u.t].rent).sort((a, b) => a.H - b.H);
+  // The order is fixed when the screen opens, so rows never swap under a finger as days pass.
+  const all = s.units.filter((u) => UNITS[u.t].rent), order = (sh.order ??= [...all].sort((a, b) => a.H - b.H).map((u) => u.id));
+  const list = all.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   return `<div class="grab"></div>${head('Rents and money', `Day ${s.day}`)}
 <div class="ledger">${line('Rent', m.income)}${line('Wages', -m.wages)}${line('Running the units', -m.units)}${m.lifts ? line('Elevators', -m.lifts) : ''}${line('The building', -m.building)}${m.loan ? line(`Bank loan (${usd(s.loan)} left)`, -m.loan) : ''}<span class="row total"><span>Each day</span><b class="${m.net < 0 ? 'poor' : ''}">${signed(m.net)}</b></span></div>
 <h3>Rent by type</h3>${kinds.map((t) => { const us = s.units.filter((u) => u.t === t), avg = us.reduce((n, u) => n + u.rent, 0) / us.length, h = us.reduce((n, u) => n + u.H, 0) / us.length; return `<div class="kind">${face(h, 24)}<div><b>${UNITS[t].name}</b><small>${plural(us.length, 'unit')}, average ${Math.round(h)} happy</small></div>${btn('−', `kind:${t}:-1`, 'step')}<strong>${Math.round(avg * 100)}%</strong>${btn('+', `kind:${t}:1`, 'step')}</div>`; }).join('')}
@@ -204,7 +206,7 @@ export function sheetHTML(): string {
   const sh = app.sheet; if (!sh) return '';
   switch (sh.k) {
     case 'build': return buildSheet(sh); case 'unit': return unitSheet(sh); case 'lift': return liftSheet(sh); case 'staff': return staffSheet();
-    case 'rents': return rentsSheet(); case 'goals': return goalsSheet(); case 'settings': return settingsSheet(); case 'backup': return backupSheet();
+    case 'rents': return rentsSheet(sh); case 'goals': return goalsSheet(); case 'settings': return settingsSheet(); case 'backup': return backupSheet();
     case 'move': { const u = app.s.units.find((q) => q.id === sh.id)!; return `<div class="grab"></div>${head(`Move ${UNITS[u.t].family === 'amenity' ? 'the ' + UNITS[u.t].name : esc(u.name)}`)}${advice(u.t)}`; }
   }
 }

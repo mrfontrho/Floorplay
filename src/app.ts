@@ -7,9 +7,9 @@ import { TowerView, type Placing, type Scene, type ViewMode } from './view/tower
 import { setOnReady } from './view/bitmaps';
 
 export type Sheet =
-  | { k: 'build'; tab: Tab; pick: string | null } | { k: 'unit'; id: number; rent: number; all: boolean; more: boolean; sure: boolean }
+  | { k: 'build'; tab: Tab; pick: string | null } | { k: 'unit'; id: number; rent: number; was: number; all: boolean; more: boolean; sure: boolean }
   | { k: 'move'; id: number } | { k: 'lift'; id: number; lo: number; hi: number; sure: boolean }
-  | { k: 'staff' } | { k: 'rents' } | { k: 'goals' } | { k: 'settings' } | { k: 'backup' };
+  | { k: 'staff' } | { k: 'rents'; order?: number[] } | { k: 'goals' } | { k: 'settings' } | { k: 'backup' };
 export type Tab = 'home' | 'office' | 'shop' | 'amenity' | 'lift';
 export type Card =
   | { k: 'welcome' } | { k: 'away'; amount: number; minutes: number; days: number; rate: number; capped: boolean } | { k: 'rescue'; amount: number }
@@ -57,8 +57,8 @@ class App {
   }
   now = () => performance.now() / 1000;
   get calm() { return prefs.calm || this.calmOS.matches; }
-  /** Reading screens and cards hold the clock. Building, moving and elevator menus let it run. */
-  get held() { const k = this.sheet?.k; return this.cards.length > 0 || (!!k && k !== 'build' && k !== 'move' && k !== 'lift'); }
+  /** Cards, Goals and Settings hold the clock. Every menu for running the building lets it run. */
+  get held() { const k = this.sheet?.k; return this.cards.length > 0 || k === 'goals' || k === 'settings' || k === 'backup'; }
   get paused() { return this.speed === 0 || this.held; }
   /** True while the clock, not the player, is changing things. */
   ticking = false;
@@ -95,8 +95,8 @@ class App {
       const edge = (Math.floor(s.t * 4 + 1e-6) + 1) / 4, step = Math.min(d, edge - s.t);
       s.t += step; d -= step;
       if (s.t < edge - 1e-6) break;
-      this.tell(G.quarter(s)); this.judge();
-      if (edge >= 1) { s.t = 0; this.tell(G.endDay(s)); this.makeJobs(); if (this.cards.length) { this.paint(); return; } }
+      this.tell(G.quarter(s)); this.judge(); this.follow();
+      if (edge >= 1) { s.t = 0; this.tell(G.endDay(s)); this.follow(); this.makeJobs(); if (this.cards.length) { this.paint(); return; } }
       this.paint();
     }
   }
@@ -161,7 +161,7 @@ class App {
   open(sheet: Sheet) { sound.play('tap'); this.mode = 'none'; this.placing = null; this.shaftAt = null; this.sheet = sheet; this.redraw(); this.paint(); }
   openUnit(id: number) {
     const u = this.s.units.find((q) => q.id === id); if (!u) return;
-    this.open({ k: 'unit', id, rent: u.rent, all: false, more: false, sure: false });
+    this.open({ k: 'unit', id, rent: u.rent, was: u.rent, all: false, more: false, sure: false });
     this.keepFloor = u.f; this.view.cam.toFloor(u.f, 0.24);
   }
   openLift(h: G.Shaft) { this.open({ k: 'lift', id: h.id, lo: h.lo, hi: h.hi, sure: false }); }
@@ -190,6 +190,11 @@ class App {
   private judge() {
     const q = this.placing; if (!q?.at) return; const { f, x } = q.at;
     q.good = UNITS[q.t].family === 'amenity' ? G.pleases(this.s, q.t, f, q.moving).length > 0 : G.ghost(this.s, q.t, f, x, q.moving).H >= 60;
+  }
+  /** An untouched rent draft follows the real rent, which a manager may change while the screen is open. */
+  private follow() {
+    const sh = this.sheet; if (sh?.k !== 'unit') return; const u = this.s.units.find((q) => q.id === sh.id);
+    if (u && u.rent !== sh.was) { if (sh.rent === sh.was) sh.rent = u.rent; sh.was = u.rent; }
   }
   shaftColumns(): number[] {
     const s = this.s, cost = (x: number) => { const p = G.planShaft(s, x); return p.inWay.length * 10 + Math.abs(x - s.w / 2 + 0.5) + (G.inDoor(x) ? -4 : 0); };
