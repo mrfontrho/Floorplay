@@ -7,11 +7,24 @@ const SHOP = [['Petal & Stem', 'Blooms', 'The Flower Pot'], ['Green Basket', 'Co
 const CAFE = ['Morning Cup', 'The Daily Grind', 'Café Lune', 'Crumb'];
 const REST = ['Lucky Noodle', 'Red Lantern', 'Slurp', 'Golden Bowl'];
 const CINE = ['The Rialto', 'Starlight Cinema', 'The Bijou'];
+const NAMES: Partial<Record<UnitType, string[]>> = {
+  kiosk: ['Hot Off the Press', 'Daily News', 'Paper & Mints', 'The Little Stand'],
+  bakery: ['Rise & Shine', 'Flour Power', 'The Warm Loaf', 'Crust & Co'],
+  club: ['Club Neon', 'The Velvet Room', 'Afterglow', 'Disco Nap'],
+  spa: ['Still Waters', 'The Steam Room', 'Cloud Nine Spa', 'Lavender & Salt'],
+  aquarium: ['The Deep End', 'Blue Planet Hall', 'Ocean in the Sky'],
+  storage: ['Boxed In', 'Spare Room Storage', 'Lock & Leave', 'Attic & Sons'],
+  tv: ['Channel 9', 'Good Morning Tower', 'Spotlight Studios', 'Big Window TV'],
+  data: ['Cloud Cellar', 'Byte Barn', 'Humming Servers', 'Cold Aisle'],
+  hotel: ['The Pillow', 'Hotel Meridian', 'Sleep Tight', 'The Grand Nap'],
+};
 const at = <T,>(a: T[], n: number) => a[Math.abs(n) % a.length];
 export function tenantName(t: UnitType, look: number): string {
-  if (t === 'studio' || t === 'corner') return `${at(FIRST, look)} ${at(LAST, look * 7 + 3)}`;
+  const own = NAMES[t]; if (own) return at(own, look);
+  if (t === 'shared') return `${at(FIRST, look)}, ${at(FIRST, look * 3 + 4)} & co`;
+  if (t === 'studio' || t === 'corner' || t === 'loft') return `${at(FIRST, look)} ${at(LAST, look * 7 + 3)}`;
   if (t === 'family') return `The ${at(LAST, look)} family`;
-  if (t === 'pent') return `${at(FIRST, look * 3)} ${at(LAST, look)}`;
+  if (t === 'pent' || t === 'mansion') return `${at(FIRST, look * 3)} ${at(LAST, look)}`;
   if (t === 'office' || t === 'bigoffice') return at(FIRM, look);
   if (t === 'shop') return at(SHOP[look % 4], look >> 2);
   if (t === 'cafe') return at(CAFE, look);

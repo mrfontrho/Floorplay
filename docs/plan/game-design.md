@@ -195,6 +195,28 @@ All targets must hold for 3 days in a row. Stars are never taken away.
 
 **Late game (4 and 5 stars):** Penthouses, Renovate, a fourth elevator, re-zoning and turning tenants into Regulars. **Endgame:** the five-star ceremony, then the climb from 22 to 30 floors for the Skyline Crown. After that, free play with medals (all Regulars, 90 happiness, no elevator over 70%). A second building comes after version 1.
 
+### Building types added after play feedback
+
+Three new kinds at every star level, each a different width with its own job. Existing kinds keep their stars.
+
+| Star | Building | Slots | What is different about it |
+|---|---|---|---|
+| 1 | Newsstand | 1 | Silent shop that fills the smallest gap |
+| 1 | Shared House | 3 | Five people in a small home, but noisy |
+| 1 | Storage | 4 | Wants nothing and hears nothing. No people |
+| 2 | Workshop | 1 | Does a technician's 20 repair jobs |
+| 2 | Bakery | 2 | Silent shop that homes can live above |
+| 2 | Artist Loft | 4 | A home that never minds noise |
+| 3 | Daycare | 3 | Homes within 3 floors pay 15% more |
+| 3 | Nightclub | 4 | Best rent per slot at 3 stars, and the loudest |
+| 3 | Hotel Suites | 5 | High rent, heavy elevator use |
+| 4 | Meeting Hub | 2 | Offices within 4 floors pay 15% more |
+| 4 | Spa | 5 | Earns rent and also counts as a gym for tenants |
+| 4 | TV Studio | 7 | Its audience is 25 extra customers |
+| 5 | Data Center | 4 | High rent and no elevator trips, but adds 8 repair jobs |
+| 5 | Aquarium | 6 | Brings 100 customers |
+| 5 | Sky Mansion | 7 | The highest rent of any building |
+
 ### Prices changed after play feedback
 
 Players waited too long for money early on, so the numbers in the tables above are out of date. `src/game/data.ts` is the source of truth.

@@ -11,6 +11,7 @@ import { corner, family, pent, studio } from './rooms/homes';
 import { bigoffice, office, standbyScreens } from './rooms/offices';
 import { cafe, cinema, rest, shop } from './rooms/shops';
 import { gym, laundry, lounge } from './rooms/comfort';
+import { aquarium, bakery, club, data, daycare, hotel, hub, kiosk, loft, mansion, shared, spa, storage, tv, workshop } from './rooms/more';
 import { boxes, closet, door1, door2, empty, leak, night } from './rooms/other';
 import { crane, garden, roof, stairs } from './exterior';
 import { car, cell } from './shaft';
@@ -27,6 +28,11 @@ export const ROOMS: Record<UnitType, { draw: (version: number) => string; versio
   office: { draw: office, versions: 3 }, bigoffice: { draw: bigoffice, versions: 3 },
   shop: { draw: shop, versions: 4 }, cafe: { draw: cafe, versions: 1 }, rest: { draw: rest, versions: 1 }, cinema: { draw: cinema, versions: 1 },
   laundry: { draw: laundry, versions: 1 }, lounge: { draw: lounge, versions: 1 }, gym: { draw: gym, versions: 1 },
+  kiosk: { draw: kiosk, versions: 2 }, shared: { draw: shared, versions: 2 }, storage: { draw: storage, versions: 2 },
+  workshop: { draw: workshop, versions: 1 }, bakery: { draw: bakery, versions: 2 }, loft: { draw: loft, versions: 2 },
+  daycare: { draw: daycare, versions: 1 }, club: { draw: club, versions: 2 }, hotel: { draw: hotel, versions: 2 },
+  hub: { draw: hub, versions: 1 }, spa: { draw: spa, versions: 1 }, tv: { draw: tv, versions: 2 },
+  data: { draw: data, versions: 1 }, aquarium: { draw: aquarium, versions: 1 }, mansion: { draw: mansion, versions: 1 },
 };
 export interface RoomOptions extends Setting {
   look?: number;
@@ -37,7 +43,7 @@ export interface RoomOptions extends Setting {
 export function room(t: UnitType, o: RoomOptions = {}): string {
   const w = UNITS[t].slots * SLOT, r = ROOMS[t], look = o.look ?? 0;
   return picture(w, ROOM, () => {
-    let s = o.forRent ? (t === 'shop' || t === 'cafe' || t === 'rest' || t === 'cinema' ? r.draw(look % r.versions) + R(0, 0, w, ROOM, '#D8C3B4', 0, { opacity: 0.55 }) : empty(w)) : r.draw(look % r.versions);
+    let s = o.forRent ? (UNITS[t].family === 'shop' ? r.draw(look % r.versions) + R(0, 0, w, ROOM, '#D8C3B4', 0, { opacity: 0.55 }) : empty(w)) : r.draw(look % r.versions);
     if (o.boxes) s += boxes(w - 14, w > 60 ? 3 : 2);
     if (o.leak) s += leak(w * 0.4);
     if (o.night) s += night(w, !!o.lit);

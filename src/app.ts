@@ -165,6 +165,27 @@ class App {
     this.keepFloor = u.f; this.view.cam.toFloor(u.f, 0.24);
   }
   openLift(h: G.Shaft) { this.open({ k: 'lift', id: h.id, lo: h.lo, hi: h.hi, sure: false }); }
+  /** Where the player last was in the Build menu: tab, chosen card, chosen space. */
+  private lastBuild: { tab: Tab; pick: string | null; at: { f: number; x: number } | null } | null = null;
+  noteBuild() {
+    if (this.sheet?.k !== 'build') return;
+    const at = this.placing?.at ?? (this.shaftAt !== null ? { f: 0, x: this.shaftAt } : null);
+    this.lastBuild = { tab: this.sheet.tab, pick: this.sheet.pick, at: at && { f: at.f, x: at.x } };
+  }
+  /** Open Build where it was left. */
+  resumeBuild() {
+    const l = this.lastBuild; if (!l) { this.openBuild('home'); return; }
+    const gone = (l.pick === 'widen' && this.s.w >= 14) || (l.pick === 'lift' && this.s.shafts.length >= 4);
+    this.openBuild(l.tab, gone ? null : l.pick, l.at ?? undefined);
+    if (l.pick === 'lift' && !gone && l.at && this.shaftColumns().includes(l.at.x)) { this.shaftAt = l.at.x; this.redraw(); this.paint(); }
+  }
+  /** The player tapped an empty space: offer what they last chose if it fits there, or a sensible first choice. */
+  buildAt(hit: { f: number; x: number }) {
+    const last = this.lastBuild?.pick, first: UnitType = this.s.star > 1 ? 'family' : hit.f === 0 ? 'shop' : 'office';
+    const fits = !!last && last in UNITS && G.spots(this.s, last as UnitType).some((p) => p.f === hit.f && hit.x >= p.x && hit.x < p.x + UNITS[last as UnitType].slots);
+    const t = fits ? (last as UnitType) : first;
+    this.openBuild(UNITS[t].family as Tab, t, hit);
+  }
   openBuild(tab: Tab, pick: string | null = null, near?: { f: number; x: number }) {
     this.open({ k: 'build', tab, pick: null });
     if (pick) this.pick(pick, near);
@@ -189,7 +210,7 @@ class App {
   /** Is the chosen space a good one? Asked again as time passes. */
   private judge() {
     const q = this.placing; if (!q?.at) return; const { f, x } = q.at;
-    q.good = UNITS[q.t].family === 'amenity' ? G.pleases(this.s, q.t, f, q.moving).length > 0 : G.ghost(this.s, q.t, f, x, q.moving).H >= 60;
+    q.good = UNITS[q.t].family === 'amenity' ? !!UNITS[q.t].fixes || G.pleases(this.s, q.t, f, q.moving).length + G.lifts(this.s, q.t, f, q.moving).length > 0 : G.ghost(this.s, q.t, f, x, q.moving).H >= 60;
   }
   /** An untouched rent draft follows the real rent, which a manager may change while the screen is open. */
   private follow() {
@@ -217,8 +238,8 @@ class App {
   doJob(k: 'clean' | 'repair', f: number, x: number) { G.lendHand(this.s, k); this.jobs = this.jobs.filter((j) => j.kind !== k); this.view.pop(k === 'clean' ? 'All clean' : 'Fixed', f, x); sound.play('clean'); this.s.asked.job = true; this.redraw(); this.paint(); }
   closeCardIfAny() { this.cards = this.cards.filter((c) => c.k === 'star' || c.k === 'rescue' || c.k === 'away'); }
   nextCard() { this.cards.shift(); this.redraw(); this.paint(); }
-  restart() { const name = this.s.name; this.s = G.newGame((Math.random() * 2 ** 31) | 0, name); this.s.tut = 1; this.cards = []; this.makeJobs(); this.closeAll(); this.save(); }
-  replace(s: G.State) { this.s = s; this.cards = []; this.makeJobs(); this.view.cam.slots = s.w; this.view.cam.floors = s.floors; this.closeAll(); this.save(); }
+  restart() { const name = this.s.name; this.lastBuild = null; this.s = G.newGame((Math.random() * 2 ** 31) | 0, name); this.s.tut = 1; this.cards = []; this.makeJobs(); this.closeAll(); this.save(); }
+  replace(s: G.State) { this.s = s; this.lastBuild = null; this.cards = []; this.makeJobs(); this.view.cam.slots = s.w; this.view.cam.floors = s.floors; this.closeAll(); this.save(); }
 }
 export const app = new App();
 

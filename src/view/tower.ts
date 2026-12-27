@@ -168,6 +168,9 @@ export class TowerView {
 
   private lit(u: G.Unit, h: number) {
     const fam = UNITS[u.t].family, k = (u.id * 37) % 10;
+    if (u.t === 'data' || u.t === 'hotel') return true;
+    if (u.t === 'club') return h > 17 || h < 4;
+    if (u.t === 'kiosk' || u.t === 'bakery') return h > 5.5 && h < 20;
     if (fam === 'home') return h >= 17 || h < k * 0.25 || (h < 7.2 && h > 5.4 + k * 0.1);
     if (fam === 'office') return h > 7 && h < 18 + k * 0.35;
     if (fam === 'amenity') return h > 6 && h < 22;

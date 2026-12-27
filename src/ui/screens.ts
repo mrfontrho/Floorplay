@@ -29,7 +29,7 @@ function put(k: string, html: string) {
 function top(): string {
   const s = app.s, net = G.money(s).net, h = G.average(s), p = G.people(s), sp = app.speed, held = app.paused && sp > 0;
   const go = sp === 0 || held ? '<svg viewBox="0 0 20 20" width="20" height="20"><rect x="4" y="3" width="4" height="14" rx="1.500"/><rect x="12" y="3" width="4" height="14" rx="1.500"/></svg>' : `<svg viewBox="0 0 20 20" width="16" height="16"><path d="M5 3l12 7-12 7z"/></svg><small>${sp}x</small>`;
-  return `<button class="plate" data-do="rents" aria-label="Money: ${usd(s.cash)}, ${signed(net)} a day. Open rents">${coin(24)}<span><strong class="${s.cash < 0 ? 'poor' : ''}">${cash(s.cash)}</strong><small class="${net < 0 ? 'poor' : 'gain'}">${signed(net)}/day</small></span></button>
+  return `<button class="plate" data-do="rents" aria-label="Money: ${usd(s.cash)}, ${signed(net)} a day. Open rents">${coin(24)}<span><strong class="${s.cash < 0 ? 'poor' : ''}">${cash(s.cash)}</strong><small class="${net < 0 ? 'poor' : 'gain'}">${Math.abs(net) >= 9999.5 ? `${net < 0 ? '−' : '+'}$${Math.round(Math.abs(net) / 1000)}k` : signed(net)}/day</small></span></button>
 <div class="plate dark"><button data-do="goals" aria-label="Day ${s.day}, ${s.star} stars. Open goals"><b>Day ${s.day}</b><span class="dots">${s.star >= 6 ? '<i class="crown">♛</i>' : [1, 2, 3, 4, 5].map((n) => star(n <= s.star, 11)).join('')}</span></button><button class="speed${sp === 0 || held ? ' held' : ''}" data-do="speed" aria-label="${sp === 0 ? 'Paused. Play' : `Speed ${sp}. Change speed`}">${go}</button><i id="clock"></i></div>
 <button class="plate" data-do="view:happy" aria-label="${Math.round(h)} happiness, ${p} people. Show happiness">${face(p ? h : 60, 26)}<span><strong>${p ? Math.round(h) : '–'}</strong><small>${p} ${p === 1 ? 'person' : 'people'}</small></span></button>`;
 }
@@ -59,6 +59,8 @@ function list(): string {
   const s = app.s;
   return `<h2>${esc(s.name)}, floor by floor</h2><ul>${Array.from({ length: s.floors }, (_, i) => s.floors - 1 - i).map((f) => `<li>Floor ${f + 1}: ${s.units.filter((u) => u.f === f).sort((a, b) => a.x - b.x).map((u) => `<button data-do="unit:${u.id}">${UNITS[u.t].family === 'amenity' ? UNITS[u.t].name : u.ten ? `${esc(u.name)}, ${UNITS[u.t].name}, happiness ${Math.round(u.H)}` : `${UNITS[u.t].name}, for rent`}</button>`).join(' ') || 'nothing built'}</li>`).join('')}</ul>`;
 }
+/** How far each row of building cards was scrolled, kept while the menu is closed. */
+const rowAt: Record<string, number> = {}; let rowTab = '';
 let lastCard = '', touching = false, scrolled = 0, owed = false;
 /** A repaint caused by the clock waits while a finger is down or a row is scrolling, so no tap is lost. */
 const busy = () => touching || performance.now() - scrolled < 200;
@@ -69,6 +71,8 @@ function paint() {
   document.documentElement.classList.toggle('large', prefs.large); document.documentElement.classList.toggle('calm', app.calm);
   put('top', top()); put('bottom', app.sheet || app.mode !== 'none' ? '' : bottom()); put('signs', signs()); put('views', views());
   const sh = app.sheet; parts.sheet.dataset.k = sh?.k ?? ''; put('sheet', sheetHTML()); parts.sheet.classList.toggle('open', !!sh);
+  if (sh?.k === 'build') { app.noteBuild(); if (sh.tab !== rowTab) { const r = parts.sheet.querySelector<HTMLElement>('.cards'); if (r) { r.scrollLeft = rowAt[sh.tab] ?? 0; const on = r.querySelector<HTMLElement>('.card.on'), a = r.getBoundingClientRect(), c = on?.getBoundingClientRect(); if (c && (c.left < a.left || c.right > a.right)) r.scrollLeft += c.left - a.left - (a.width - c.width) / 2; } } }
+  rowTab = sh?.k === 'build' ? sh.tab : '';
   const c = app.cards[0], html = c ? cardHTML(c) : ''; if (c && !html) { app.cards.shift(); paint(); return; }
   put('card', html ? `<div class="paper" role="dialog" aria-modal="true" data-keep="paper">${html}</div>` : ''); parts.card.classList.toggle('open', !!html);
   if (c?.k === 'postcard' && lastCard !== 'postcard') void drawPostcard(); lastCard = c?.k ?? '';
@@ -110,7 +114,7 @@ function run(what: string, el: HTMLElement) {
   switch (k) {
     case 'close': keepName(); app.close(); break;
     case 'rents': case 'staff': case 'goals': case 'settings': case 'backup': app.closeCardIfAny(); app.open({ k }); break;
-    case 'build': app.openBuild('home'); break;
+    case 'build': app.resumeBuild(); break;
     case 'views': case 'view': sound.play('tap'); app.sheet = null; app.placing = null; app.mode = k === 'views' ? 'happy' : (a as ViewMode); paint(); break;
     case 'viewoff': app.mode = 'none'; paint(); break;
     case 'speed': sound.play('tap'); if (app.held) { if (sh) app.close(); break; } app.speed = app.speed === 0 ? 1 : app.speed === 1 ? 2 : app.speed === 2 ? 4 : 0; paint(); break;
@@ -196,7 +200,7 @@ export function mount(el: HTMLElement) {
   const lift = () => { setTimeout(() => { touching = false; }, 0); };
   addEventListener('pointerup', lift, true); addEventListener('pointercancel', (e) => { if (e.pointerType !== 'touch') lift(); }, true);
   for (const t of ['touchend', 'touchcancel']) addEventListener(t, (e) => { if (!(e as TouchEvent).touches.length) lift(); }, { capture: true, passive: true });
-  root.addEventListener('scroll', () => { scrolled = performance.now(); }, { capture: true, passive: true });
+  root.addEventListener('scroll', (e) => { scrolled = performance.now(); const k = (e.target as HTMLElement).dataset?.keep; if (k?.startsWith('cards') && rowTab === k.slice(5)) rowAt[rowTab] = (e.target as HTMLElement).scrollLeft; }, { capture: true, passive: true });
   root.addEventListener('focusin', (e) => { const t = e.target as HTMLElement; if (t.matches('input')) setTimeout(() => t.scrollIntoView({ block: 'center' }), 300); });
   root.addEventListener('change', (e) => { if ((e.target as HTMLElement).id === 'towername') keepName(); });
   // Swipe a sheet down to close it.

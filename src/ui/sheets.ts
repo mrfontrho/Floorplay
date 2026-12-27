@@ -18,11 +18,12 @@ export function reasons(s: G.State, u: G.Unit): { key: keyof G.Parts; name: stri
   else if (a.wait > a.walk && a.wait > 2) access = 'The elevator is full'; else if (a.walk > 8) access = 'Long walk to the elevator';
   let near = 'Has everything nearby', fix = 'none';
   if (d.family === 'shop') { const c = G.customers(s); near = `${Math.round(c.pool)} customers, your shops need ${c.need}`; fix = 'people'; }
+  else if (d.easy) near = 'Wants nothing nearby';
   else { const miss = WANTS[u.t]!.filter((w) => !G.wantMet(s, u, w)); if (miss.length) { const w = miss[0]; near = `Wants ${w.label}${w.range ? ` within ${w.range} floors` : ''}`; fix = w.types ? `want:${w.types.find((t) => UNITS[t].star <= s.star) ?? w.types[0]}` : w.roof ? 'roof' : 'access'; } }
   const names = [...new Set(n.map((q) => q.label))];
   return [
     { key: 'access', name: 'Access', value: u.parts.access, why: access, fix: 'access' },
-    { key: 'quiet', name: 'Quiet', value: u.parts.quiet, why: names.length ? names.slice(0, 2).join(', ') + (names.length > 2 ? ` and ${names.length - 2} more` : '') : 'Nothing noisy next door', fix: 'quiet' },
+    { key: 'quiet', name: 'Quiet', value: u.parts.quiet, why: names.length ? names.slice(0, 2).join(', ') + (names.length > 2 ? ` and ${names.length - 2} more` : '') : d.deaf ? 'Never minds noise' : 'Nothing noisy next door', fix: 'quiet' },
     { key: 'care', name: 'Care', value: u.parts.care, why: s.clean < 70 && s.clean <= s.repair ? 'The building needs cleaning' : s.repair < 70 ? 'Repairs are waiting' : 'Well looked after', fix: 'care' },
     { key: 'nearby', name: 'Nearby', value: u.parts.nearby, why: near, fix },
   ];
@@ -46,10 +47,10 @@ function buildSheet(sh: Extract<Sheet, { k: 'build' }>): string {
       + (s.shafts.length < 4 ? card({ id: 'lift', pic: slab('lift'), name: 'Elevator', cost: usd(G.shaftCost(s)), note: `${s.shafts.length} of 4`, on: sh.pick === 'lift', poor: s.cash < G.shaftCost(s) }) : '')
       + s.shafts.map((h, i) => `<button class="card" data-do="openlift:${h.id}"><span class="thumb">${slab('lift')}</span><strong>Elevator ${i + 1}</strong><span class="row"><small>${LEVEL_NAME[h.level]}, ${Math.round(G.fullness(h) * 100)}% full</small></span></button>`).join('');
   } else {
-    cards = UNIT_TYPES.filter((t) => UNITS[t].family === sh.tab).map((t) => { const d = UNITS[t]; return card({ id: t, pic: roomPic(t, 0, {}, d.slots * 29), name: d.name, cost: usd(d.cost), note: `${d.slots} slots`, lock: d.star > s.star ? starsLock(d.star) : undefined, on: sh.pick === t, poor: d.star <= s.star && s.cash < d.cost }); }).join('');
+    cards = UNIT_TYPES.filter((t) => UNITS[t].family === sh.tab).sort((a, b) => UNITS[a].star - UNITS[b].star || UNITS[a].cost - UNITS[b].cost).map((t) => { const d = UNITS[t]; return card({ id: t, pic: roomPic(t, 0, {}, Math.min(d.slots * 29, 120)), name: d.name, cost: usd(d.cost), note: plural(d.slots, 'slot'), lock: d.star > s.star ? starsLock(d.star) : undefined, on: sh.pick === t, poor: d.star <= s.star && s.cash < d.cost }); }).join('');
     if (sh.tab === 'amenity') cards += card({ id: 'roof', pic: art('roofcard', () => A.roofTop(5, [], null, true), 126, 60, 'pic'), name: 'Roof Garden', cost: s.roof ? 'Built' : usd(ROOF_COST), note: `${ROOF_FLOORS} floors`, lock: s.star < ROOF_STAR ? starsLock(ROOF_STAR) : undefined, on: sh.pick === 'roof', poor: !s.roof && s.cash < ROOF_COST });
   }
-  return `<div class="grab"></div><div class="tabrow">${tabs}<button class="x" data-do="close" aria-label="Close">✕</button></div><div class="cards" data-keep="cards${sh.tab}">${cards}</div>${sh.pick ? advice(sh.pick) : `<p class="hintline">${{ home: 'Homes bring steady rent. They dislike noise.', office: 'Offices bring the most people, and fill up elevators.', shop: 'Shops need customers. Low floors are best.', amenity: 'These earn nothing, but tenants nearby are happier.', lift: 'Stairs only reach floor 4. Above that you need elevators.' }[sh.tab]}</p>`}`;
+  return `<div class="grab"></div><div class="tabrow">${tabs}<button class="x" data-do="close" aria-label="Close">✕</button></div><div class="cards" data-keep="cards${sh.tab}">${cards}</div>${sh.pick ? advice(sh.pick) : `<p class="hintline">${{ home: 'Homes bring steady rent. They dislike noise.', office: 'Offices bring the most people, and fill up elevators.', shop: 'Shops need customers. Low floors are best.', amenity: 'These earn nothing themselves. They please tenants, raise rents or do repairs.', lift: 'Stairs only reach floor 4. Above that you need elevators.' }[sh.tab]}</p>`}`;
 }
 function advice(pick: string): string {
   const s = app.s, buy = (label: string, act: string, cost: number, off = false) => btn(s.cash < cost ? `Need ${usd(cost - s.cash)} more` : label, act, 'main', off || s.cash < cost);
@@ -72,6 +73,8 @@ function advice(pick: string): string {
 function placeWords(s: G.State, t: UnitType, at: G.Spot, moving?: G.Unit): [string, string] {
   const d = UNITS[t], hurt = G.disturbs(s, t, at.f, at.x, moving), glad = G.pleases(s, t, at.f, moving);
   const noisy = hurt.length ? `Noisy for ${hurt.length === 1 ? esc(hurt[0].name) : plural(hurt.length, 'neighbor')}.` : '';
+  if (d.fixes) return [`Does ${d.fixes} repair jobs. You have ${G.repairJobs(s) + (moving ? d.fixes : 0)} to do.`, noisy || `Costs ${usd(d.upkeep)} a day to run, less than a technician.`];
+  if (d.boost) { const up = G.lifts(s, t, at.f, moving), more = up.reduce((n, u) => n + (u.ten ? G.rentOf(s, u) : 0), 0) * d.boost.share; return [up.length ? `Raises rent for ${plural(up.length, d.boost.family)}: about ${usd(more)} a day.` : `No ${d.boost.family}s in reach need this yet.`, noisy || `Costs ${usd(d.upkeep)} a day to run. ${d.blurb}`]; }
   if (d.family === 'amenity') return [glad.length ? `Pleases ${plural(glad.length, 'unit')} nearby.` : 'Nobody nearby is asking for this yet.', noisy || `Costs ${usd(d.upkeep)} a day to run. ${d.blurb}`];
   const g = G.ghost(s, t, at.f, at.x, moving), pay = G.market(s, g) * g.rent - d.upkeep, worst = reasonsFor(s, g);
   const happy = Math.round(g.H);
@@ -86,11 +89,12 @@ function unitSheet(sh: Extract<Sheet, { k: 'unit' }>): string {
   const d = UNITS[u.t], amenity = d.family === 'amenity', empty = !u.ten && !amenity;
   const title = amenity ? d.name : empty ? `${d.name} for rent` : esc(u.name);
   const sub = [amenity || empty ? `Floor ${u.f + 1}` : `${d.name}, floor ${u.f + 1}`, amenity ? `Costs ${usd(d.upkeep)} a day` : empty ? 'Nobody lives here yet' : u.days ? `Moved in ${plural(u.days, 'day')} ago` : 'Moving in today'].join('<br>');
-  const top = `<div class="grab"></div><header class="who">${roomPic(u.t, u.look, empty ? { forRent: true } : {}, 86)}<div><h2>${title}</h2><p>${sub}</p></div><button class="x" data-do="close" aria-label="Close">✕</button></header>`;
+  const top = `<div class="grab"></div><header class="who">${roomPic(u.t, u.look, empty ? { forRent: true } : {}, Math.min(86, d.slots * 32))}<div><h2>${title}</h2><p>${sub}</p></div><button class="x" data-do="close" aria-label="Close">✕</button></header>`;
   if (sh.more) {
     const row = (label: string, note: string, act: string, off = false) => `<button class="wide" data-do="${act}"${off ? ' disabled' : ''}><b>${label}</b><small>${note}</small></button>`;
     return top + `<div class="list">${row('Move', `Costs ${usd(G.moveCost(u))}`, 'move')}${amenity ? '' : row('Renovate', u.ren ? 'Already renovated' : s.star < 3 ? 'Opens at 3 stars' : `${usd(G.renovateCost(u))}. Rent goes up 25%, happiness up 5`, 'renovate', u.ren || s.star < 3)}${row(sh.sure ? 'Tap again to demolish' : 'Demolish', `You get ${usd(G.refund(u))} back${u.ten ? '. The tenant leaves' : ''}`, 'demolish')}</div>${btn('Back', 'less', 'plain')}`;
   }
+  if (amenity && (d.fixes || d.boost)) { const up = d.boost ? s.units.filter((v) => UNITS[v.t].family === d.boost!.family && Math.abs(v.f - u.f) <= d.range!) : []; return top + `<p class="note">${d.fixes ? `Takes care of ${d.fixes} repair jobs every day. ${G.repairJobs(s) ? `${G.repairJobs(s)} are left for technicians.` : 'Nothing is left for technicians to do.'}` : `${up.length ? plural(up.length, d.boost!.family) : `No ${d.boost!.family}s`} within ${d.range} floors ${up.length === 1 ? 'pays' : 'pay'} ${Math.round(d.boost!.share * 100)}% more.`}</p>${btn('More', 'more', 'plain')}`; }
   if (amenity) { const near = s.units.filter((v) => WANTS[v.t]?.some((w) => w.types?.includes(u.t) && Math.abs(v.f - u.f) <= w.range!)); return top + `<p class="note">${near.length ? `${plural(near.length, 'unit')} within ${d.range} floors enjoy${near.length === 1 ? 's' : ''} this.` : `Nobody within ${d.range} floors needs this. Try moving it.`}</p><p class="note">${d.blurb}</p>${btn('More', 'more', 'plain')}`; }
   const rs = reasons(s, u), low = rs.reduce((a, b) => (b.value < a.value ? b : a));
   const cap = Math.min(u.parts.access, u.parts.quiet, u.parts.care) + 45 <= u.S + 0.5 && u.S < 99;
@@ -144,7 +148,7 @@ function liftSheet(sh: Extract<Sheet, { k: 'lift' }>): string {
 // ---------------------------------------------------------------- staff
 function staffSheet(): string {
   const s = app.s, need = G.loads(s), n = Object.values(s.staff).reduce((a, b) => a + b, 0), wages = G.money(s).wages;
-  const by = { cleaner: s.units.length, tech: s.units.length + 4 * s.shafts.reduce((a, h) => a + h.level, 0) };
+  const by = { cleaner: s.units.length, tech: G.repairJobs(s) };
   const row = (r: Role) => {
     const d = ROLES[r], have = s.staff[r], open = s.star >= d.star;
     const w = r === 'cleaner' ? 'cleaner' : r === 'tech' ? 'tech' : null;

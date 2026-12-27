@@ -59,5 +59,5 @@ function tap(x: number, y: number, twice: boolean) {
   if (cam.z < 0.62 || twice) { const z = cam.z < 0.62 ? cam.fitZoom() : Math.min(2, cam.z * 1.5); cam.go({ z, x: cam.z < 0.62 ? cam.homeX(z) : cam.wx(x), y: cam.clampY(cam.floorY(hit.f, z, 0.5), z) }); if (!twice) return; }
   if (hit.unit) app.openUnit(hit.unit.id);
   else if (hit.shaft && !(hit.f === 0 && hit.x !== hit.shaft.x)) app.openLift(hit.shaft);
-  else if (!(hit.f === 0 && (hit.x === 3 || hit.x === 4))) { const h = app.hint; if (h && h.f === hit.f && hit.x >= h.x && hit.x < h.x + h.w) app.openBuild('shop', 'shop', hit); else { app.openBuild(app.s.star > 1 ? 'home' : hit.f === 0 ? 'shop' : 'office', null); app.sheet && app.pick(app.s.star > 1 ? 'family' : hit.f === 0 ? 'shop' : 'office', hit); } }
+  else if (!(hit.f === 0 && (hit.x === 3 || hit.x === 4))) { const h = app.hint; if (h && h.f === hit.f && hit.x >= h.x && hit.x < h.x + h.w) app.openBuild('shop', 'shop', hit); else app.buildAt(hit); }
 }

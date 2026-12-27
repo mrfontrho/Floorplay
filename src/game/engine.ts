@@ -124,7 +124,7 @@ export function customers(s: State, extra?: Unit): { pool: number; need: number 
     const d = def(u);
     if (d.need) need += d.need;
     if (u.ten && d.family !== 'shop') local += d.people;
-    if (u.t === 'cinema' && (u.ten || u === extra)) pool += 60;
+    if (d.draw && (u.ten || u === extra)) pool += d.draw;
   }
   pool += 0.6 * local;
   for (const e of s.effects) if (e.kind === 'customers') pool *= e.amount;
@@ -141,12 +141,12 @@ function nearby(s: State, u: Unit, extra?: Unit): number {
     const c = customers(s, extra);
     return 100 * Math.min(1, c.pool / Math.max(1, c.need)) * (u.f <= 1 ? 1 : 0.85);
   }
-  return WANTS[u.t]!.filter((w) => wantMet(s, u, w)).length * 50;
+  return d.easy ? 100 : WANTS[u.t]!.filter((w) => wantMet(s, u, w)).length * 50;
 }
 export interface NoiseSource { label: string; unit?: Unit; points: number }
 export function noise(s: State, u: Unit): NoiseSource[] {
   const fam = def(u).family;
-  if (fam === 'shop' || fam === 'amenity') return [];
+  if (fam === 'shop' || fam === 'amenity' || def(u).deaf) return [];
   const out: NoiseSource[] = [];
   for (const v of s.units) {
     if (v === u || !def(v).noise || (fam === 'office' && def(v).family === 'office')) continue;
@@ -192,12 +192,16 @@ export function average(s: State): number {
 }
 
 // ---------------------------------------------------------------- money
+/** The best rent boost an amenity nearby gives, as a share. */
+export const boostFor = (s: State, u: Unit) => s.units.reduce((n, v) => { const d = def(v); return d.boost && d.boost.family === def(u).family && Math.abs(v.f - u.f) <= d.range! ? Math.max(n, d.boost.share) : n; }, 0);
 export const market = (s: State, u: Unit) =>
-  def(u).rent * (1 + 0.08 * (Math.min(s.star, 5) - 1)) * (def(u).family === 'shop' ? 1 : 1 + 0.01 * u.f);
+  (1 + boostFor(s, u)) * def(u).rent * (1 + 0.08 * (Math.min(s.star, 5) - 1)) * (def(u).family === 'shop' ? 1 : 1 + 0.01 * u.f);
 export const rentOf = (s: State, u: Unit, rent = u.rent) => market(s, u) * rent * (u.reg ? 1.1 : 1) * (u.ren ? 1.25 : 1);
+/** Repair jobs left for technicians after workshops have done theirs. */
+export const repairJobs = (s: State) => Math.max(0, s.units.reduce((n, u) => n + 1 + (def(u).jobs ?? 0) - (def(u).fixes ?? 0), 0) + 4 * s.shafts.reduce((n, h) => n + h.level, 0));
 export const loads = (s: State) => ({
   cleaner: s.units.length / ROLES.cleaner.covers,
-  tech: (s.units.length + 4 * s.shafts.reduce((n, h) => n + h.level, 0)) / ROLES.tech.covers,
+  tech: repairJobs(s) / ROLES.tech.covers,
 });
 export function money(s: State) {
   const income = s.units.reduce((n, u) => n + (u.ten ? rentOf(s, u) : 0), 0);
@@ -264,7 +268,7 @@ export function endDay(s: State): News[] {
   s.broken = -1;
   const need = loads(s);
   for (const [key, role] of [['clean', 'cleaner'], ['repair', 'tech']] as const) {
-    const cover = Math.min(1, (s.staff[role] + (s.help[key] > 0 ? 0.5 : 0)) / Math.max(need[role], 0.01));
+    const cover = need[role] < 0.01 ? 1 : Math.min(1, (s.staff[role] + (s.help[key] > 0 ? 0.5 : 0)) / need[role]);
     s[key] = cover >= 1 ? Math.min(100, s[key] + 15) : Math.max(0, s[key] - 12 * (1 - cover));
     s.help[key] = Math.max(0, s.help[key] - 1);
   }
@@ -594,15 +598,23 @@ export function ghost(s: State, t: UnitType, f: number, x: number, moving?: Unit
 export function disturbs(s: State, t: UnitType, f: number, x: number, moving?: Unit): Unit[] {
   const g = { t, f, x } as Unit, d = UNITS[t];
   if (!d.noise) return [];
-  return s.units.filter((v) => v !== moving && (def(v).family === 'home' || (def(v).family === 'office' && d.family !== 'office')) && (sideBySide(g, v) || stacked(g, v)));
+  return s.units.filter((v) => v !== moving && !def(v).deaf && (def(v).family === 'home' || (def(v).family === 'office' && d.family !== 'office')) && (sideBySide(g, v) || stacked(g, v)));
 }
 export function pleases(s: State, t: UnitType, f: number, moving?: Unit): Unit[] {
   const ts = s.units;
   return ts.filter((v) => v !== moving && WANTS[v.t]?.some((w) => w.types?.includes(t) && Math.abs(v.f - f) <= w.range! && !ts.some((q) => q !== v && q !== moving && w.types!.includes(q.t) && Math.abs(q.f - v.f) <= w.range!)));
 }
+/** Units whose rent this would raise, not counting any that already have as good a boost. */
+export function lifts(s: State, t: UnitType, f: number, moving?: Unit): Unit[] {
+  const d = UNITS[t]; if (!d.boost) return [];
+  const keep = s.units; s.units = keep.filter((v) => v !== moving);
+  const out = s.units.filter((v) => def(v).family === d.boost!.family && Math.abs(v.f - f) <= d.range! && boostFor(s, v) < d.boost!.share);
+  s.units = keep;
+  return out;
+}
 function spotValue(s: State, t: UnitType, f: number, x: number, moving?: Unit): number {
   const hurt = disturbs(s, t, f, x, moving).length * 6 * UNITS[t].noise;
   const please = pleases(s, t, f, moving).length;
-  if (UNITS[t].family === 'amenity') return please * 20 - hurt + (access(s, { t, f, x } as Unit).score > 0 ? 5 : 0) - (f === 0 ? 8 : 0);
+  if (UNITS[t].family === 'amenity') return please * 20 + lifts(s, t, f, moving).reduce((n, v) => n + def(v).rent, 0) * 0.1 - hurt + (access(s, { t, f, x } as Unit).score > 0 ? 5 : 0) - (f === 0 ? 8 : 0);
   return ghost(s, t, f, x, moving).S + please * 8 - hurt;
 }
