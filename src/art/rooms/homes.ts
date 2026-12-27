@@ -1,8 +1,8 @@
 import { C } from '../tokens';
-import { El, Fl, G, L, O, P, R, S, dk, lt, pat, shell } from '../kit';
+import { El, Fl, G, L, O, P, R, S, dk, lt, pat, rad, shell } from '../kit';
 import { cat, dog, kid, man } from '../people';
 import { bed, chair, cone, fridge, flamp, pend, pic, plant, rug, shelf, sofa, table, win } from '../furniture';
-const nst = (x: number) => R(x, 48, 7, 10, '#7A4430', 0.8) + P(`M${x + 0.5} 42h6l1.2 4h-8.4z`, C.gold) + R(x + 3, 46, 1, 2, C.ink);
+const nst = (x: number) => (S.night ? El(x + 3, 44, 17, 18, rad('#FFCD56', 0.95)) : '') + R(x, 48, 7, 10, '#7A4430', 0.8) + P(`M${x + 0.5} 42h6l1.2 4h-8.4z`, C.gold) + R(x + 3, 46, 1, 2, C.ink);
 const music = () =>
   pend(24, C.gold, 8) +
   R(8, 40, 34, 4, C.ink, 1) +

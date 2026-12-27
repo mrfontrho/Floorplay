@@ -1,6 +1,6 @@
 /** People and animals. (0,0) is between the feet; an adult is about 30 units tall. */
 import { C, SKIN } from './tokens';
-import { El, G, L, O, P, R, S, dk, f1, type Opt } from './kit';
+import { El, G, L, O, P, R, S, dk, f1, lin, lt, type Opt } from './kit';
 export function hair(k: string, c: string): string {
   return (
     ({
@@ -36,7 +36,7 @@ export function man(x: number, y: number, o: Opt = {}) {
   const { s = 0, h = 'short', hc = '#3A2230', t = '#E9543A', b = '#43295C', pose = 'stand', fl, z = 1, ex = '', mood = '' } = o;
   const sk = SKIN[s];
   const sit = pose === 'sit';
-  let g = '';
+  let g = El(0, 0, 6, 1.5, C.ink, { opacity: 0.25 });
   const sh = '#2B2036';
   if (sit) {
     g += P('M-1 -9H7Q8.6 -9 8.6 -7.4V0H5.4V-5.6H-2Z', b) + R(5, -1.4, 5.4, 1.8, sh, 0.9);
@@ -44,17 +44,19 @@ export function man(x: number, y: number, o: Opt = {}) {
     g += L('M-1 -9L-4.2 -1', b, 3) + L('M1.4 -9L4.4 -1', dk(b, 0.25), 3) + R(-6, -1.6, 4.6, 1.8, sh, 0.9) + R(3, -1.6, 4.8, 1.8, sh, 0.9);
   } else g += R(-3.4, -9, 2.9, 8.4, b) + R(0.5, -9, 2.9, 8.4, dk(b, 0.25)) + R(-3.8, -1.5, 4, 1.8, sh, 0.8) + R(0.5, -1.5, 4.2, 1.8, sh, 0.8);
   g +=
-    P('M-3.4 -20.2Q0 -21.8 3.4 -20.2Q5 -14 5.2 -7.6Q0 -6.4 -5.2 -7.6Q-5 -14 -3.4 -20.2Z', t) +
+    P('M-3.4 -20.2Q0 -21.8 3.4 -20.2Q5 -14 5.2 -7.6Q0 -6.4 -5.2 -7.6Q-5 -14 -3.4 -20.2Z', lin(lt(t, 0.28), dk(t, 0.13), false)) +
     P('M1.2 -20.9Q2.6 -20.8 3.4 -20.2Q5 -14 5.2 -7.6Q3.6 -7 1.6 -6.9Q2.6 -13 1.2 -20.9Z', dk(t, 0.22));
-  g += O(0, -24.8, 4.7, h === 'scarf' ? C.ink : sk);
+  g += El(0, -19.5, 3.2, 1.6, dk(t, 0.4)) +
+    O(0, -24.8, 5, h === 'scarf' ? C.ink : lin(lt(sk, 0.12), dk(sk, 0.13))) +
+    O(-4.2, -23.6, 1.25, sk);
   if (h === 'scarf') g += hair(h, hc) + El(0.8, -24.4, 3.6, 3.9, sk);
   else if (h === 'afro') g = hair(h, hc) + g + P('M-4.6 -25.5Q-3 -30 1 -29.6Q4.6 -29 4.7 -25.8Q2 -28 -1 -27.4Q-3.4 -27 -4.6 -25.5Z', hc);
   else g += hair(h, hc);
   g +=
-    O(1.2, -24.2, 0.65, C.ink) +
-    O(3.4, -24.2, 0.65, C.ink) +
+    O(0.2, -24.2, 0.82, C.ink) +
+    O(3.3, -24.2, 0.82, C.ink) +
     (mood === 'sad' ? L('M1.4 -21.6Q2.4 -22.4 3.4 -21.6', C.ink, 0.7) : L('M1.4 -22.3Q2.4 -21.3 3.4 -22.3', C.ink, 0.7)) +
-    O(0.2, -22.4, 0.8, '#E9543A', { opacity: 0.35 });
+    O(-1.1, -22.5, 1.1, '#E9543A', { opacity: 0.35 });
   const arm = (d: string) => L(d, dk(t, 0.1), 2.5);
   const hand = (a: any, b: any) => O(a, b, 1.35, sk);
   if (pose === 'wave') g += arm('M3 -18L7 -23') + hand(7.6, -24.2) + arm('M-3 -18L-5 -11') + hand(-5.2, -10);
