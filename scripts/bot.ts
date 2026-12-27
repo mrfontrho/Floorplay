@@ -100,6 +100,10 @@ function turn(s: G.State, o: BotOptions) {
       if (!s.units.some((u) => u.t === k)) { // a goal needs one: swap out the cheapest thing that is wide enough
         const v = s.units.filter((u) => u.f > 0 && UNITS[u.t].slots >= UNITS[k].slots && UNITS[u.t].family !== 'amenity').sort((a, c) => UNITS[a.t].cost - UNITS[c.t].cost)[0];
         if (v) { G.demolish(s, v); b = { t: k, f: v.f, x: v.x }; break; }
+        // Nothing is wide enough alone: clear two neighbors that are.
+        const pair = s.units.filter((u) => u.f > 0 && UNITS[u.t].family !== 'amenity').map((u) => [u, s.units.find((w) => w.f === u.f && w.x === u.x + UNITS[u.t].slots && UNITS[w.t].family !== 'amenity')] as const)
+          .filter(([u, w]) => w && UNITS[u.t].slots + UNITS[w.t].slots >= UNITS[k].slots).sort((p, q) => UNITS[p[0].t].cost + UNITS[p[1]!.t].cost - UNITS[q[0].t].cost - UNITS[q[1]!.t].cost)[0];
+        if (pair) { const { f, x } = pair[0]; G.demolish(s, pair[0]); G.demolish(s, pair[1]!); b = { t: k, f, x }; break; }
       }
     }
     b ??= bestUnit(s, spend, keep, o.ban ?? []);

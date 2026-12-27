@@ -195,6 +195,15 @@ All targets must hold for 3 days in a row. Stars are never taken away.
 
 **Late game (4 and 5 stars):** Penthouses, Renovate, a fourth elevator, re-zoning and turning tenants into Regulars. **Endgame:** the five-star ceremony, then the climb from 22 to 30 floors for the Skyline Crown. After that, free play with medals (all Regulars, 90 happiness, no elevator over 70%). A second building comes after version 1.
 
+### Prices changed after play feedback
+
+Players waited too long for money early on, so the numbers in the tables above are out of date. `src/game/data.ts` is the source of truth.
+
+- Studios, shops, offices, laundries, families, cafés and lounges cost about half as much and earn about a quarter to a third more.
+- Corner Condos, Big Offices, Restaurants, Gyms, Penthouses and Cinemas cost a quarter to 38% less, and those that pay rent earn 28% to 37% more, so they stay worth building.
+- Floors start at half price, reach full price at floor 16 and double at floor 30. The first elevator costs $500 less.
+- Simulated players now earn their second star on day 8 (it was 22), third by day 32 (68), fifth around day 115 (202) and the Crown around day 200 (279 at best).
+
 ## 10. Time, closing the app, and debt
 
 - **A day is 30 seconds** at 1x, 15 at 2x and 7.5 at 4x (it was 60, 30 and 15 before play feedback). Controls: **pause, 1x, 2x, 4x**. Time keeps running in Build, elevator, Rents, Staff and tenant screens. Goals, Settings and pop-up cards pause it.

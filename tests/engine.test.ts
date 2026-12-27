@@ -22,19 +22,19 @@ function mid() {
   return s;
 }
 
-test('day one matches the plan: $4,000, +$41 a day, Lena at 61, then 79 with a shop', () => {
+test('day one: $4,000, +$61 a day, Lena at 61, then 79 with a shop', () => {
   const s = G.newGame();
   assert.equal(s.cash, 4000); assert.equal(s.floors, 1); assert.equal(s.w, 7);
-  near(G.money(s).net, 41); near(s.units[0].H, 61, 1);
+  near(G.money(s).net, 61); near(s.units[0].H, 61, 1);
   assert.ok(G.build(s, 'shop', 0, 0).ok); near(s.units[0].H, 79, 1);
 });
-test('prices from the plan', () => {
-  assert.equal(floorCost(2, 7), 600); assert.equal(floorCost(8, 9), 1960); assert.equal(floorCost(16, 11), 8420); assert.equal(floorCost(30, 14), 96550);
+test('floor and widening prices', () => {
+  assert.equal(floorCost(2, 7), 300); assert.equal(floorCost(8, 9), 1400); assert.equal(floorCost(16, 11), 8420); assert.equal(floorCost(30, 14), 193100);
   assert.equal(widenCost(7, 8), 2880); assert.equal(widenCost(9, 12), 11000); assert.equal(widenCost(11, 15), 42500);
 });
 test('the Okafor rent example: 82 happy at market, leaves at 130%', () => {
   const s = mid(), u = s.units.find((q) => q.t === 'family' && q.f === 3 && q.x === 0)!;
-  near(G.market(s, u), 128, 1); near(u.S, 82, 2);
+  near(G.market(s, u), 161, 1); near(u.S, 82, 2);
   assert.match(G.outcome(s, u, 1.3).text, /Leaves in about 1\d days/);
   assert.equal(G.outcome(s, u, 1.2).tone, 'ok'); assert.equal(G.outcome(s, u, 1.1).tone, 'good');
 });
@@ -90,6 +90,12 @@ test('every event can be answered both ways', () => {
     for (let i = 0; i < 4; i++) G.endDay(s); check(s);
   }
 });
-test('a sensible landlord earns a second star in about three weeks of game days', () => {
-  const s = play({ days: 45 }); assert.ok(s.star >= 2); assert.ok(s.starDays[2] <= 35);
+test('a sensible landlord earns a second star within two weeks of game days', () => {
+  const s = play({ days: 20 }); assert.ok(s.star >= 2); assert.ok(s.starDays[2] <= 14);
+});
+test('a new player is never stuck waiting: something is affordable at least every other day for 30 days', () => {
+  for (const seed of [1, 2, 3]) {
+    let had = '', wait = 0;
+    play({ days: 30, seed, onDay: (s) => { const now = [s.nextId, s.floors, s.w, ...s.shafts.map((h) => h.level)].join(); wait = now === had ? wait + 1 : 0; had = now; assert.ok(wait <= 2, `day ${s.day}: nothing bought for ${wait} days`); } });
+  }
 });

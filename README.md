@@ -13,6 +13,7 @@ npm install
 npm run dev        # the game, and the art gallery at /gallery.html
 npm test           # rules and saves
 npm run balance    # simulated landlords play 300 days each
+npm run early      # how long new players wait between purchases
 npm run build      # makes dist/
 npm run icons      # redraws the app icons (needs Playwright)
 ```
