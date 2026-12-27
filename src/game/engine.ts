@@ -4,9 +4,9 @@
  */
 import {
   DOOR, GOALS, HOLD_DAYS, LEVEL_COST, MAX_FLOORS, MAX_SHAFTS, MAX_WIDTH, NEXT_WIDTH, REGULAR, REGULAR_DAYS,
-  RENT_LOCK, RENT_MAX, RENT_MIN, ROLES, ROOF_COST, ROOF_FLOORS, ROOF_STAR, ROOF_UPKEEP, SHAFT_BASE, SHAFT_FLOOR,
+  GUARD_MOOD, GUARD_QUIET, MAX_PROMOTERS, OPERATOR_BOOST, PROMOTER_RENT, RENT_LOCK, RENT_MAX, RENT_MIN, ROLES, ROOF_COST, ROOF_FLOORS, ROOF_STAR, ROOF_UPKEEP, SHAFT_BASE, SHAFT_FLOOR,
   SHAFT_UPKEEP, STAIR_ACCESS, START_CASH, START_WIDTH, STAY, UNITS, WANTS, WIDEN_STAR, RENOVATE_STAR,
-  floorCost, widenCost, type Role, type UnitType, type Want,
+  SHAFT_JOBS, floorCost, widenCost, workOf, type Role, type UnitType, type Want,
 } from './data';
 import { tenantName } from './names';
 
@@ -19,7 +19,7 @@ export interface Unit {
   /** Happiness before and after the rent effect. */
   S: number; H: number; parts: Parts;
 }
-export interface Shaft { id: number; x: number; lo: number; hi: number; built: number; level: number; load: number }
+export interface Shaft { id: number; x: number; lo: number; hi: number; built: number; level: number; load: number; /** An operator works here. */ op?: boolean }
 export interface Effect { kind: 'mood' | 'homes' | 'customers' | 'upkeep' | 'gift' | 'critic'; until: number; amount: number; ids?: number[] }
 export interface GameEvent { kind: EventKind; day: number; unit?: number; near?: number[]; cost?: number; prize?: number }
 export type EventKind = 'fair' | 'party' | 'cold' | 'lift' | 'critic' | 'favor';
@@ -58,7 +58,7 @@ export function makeUnit(s: State, t: UnitType, f: number, x: number): Unit {
 export function newGame(seed = 1, name = 'Floorplay Tower'): State {
   const s: State = {
     v: 1, name, rng: seed | 0, day: 1, t: 0.1, cash: START_CASH, star: 1, w: START_WIDTH, floors: 1, units: [], shafts: [],
-    staff: { cleaner: 0, tech: 0, desk: 0, mgr: 0 }, clean: 100, repair: 100, help: { clean: 4, repair: 4 },
+    staff: { cleaner: 0, tech: 0, op: 0, promo: 0, desk: 0, mgr: 0, guard: 0 }, clean: 100, repair: 100, help: { clean: 4, repair: 4 },
     roof: false, hold: 0, neg: 0, loan: 0, rescues: 0, moveouts: 0, nextId: 1, event: null, nextEvent: 11, effects: [], broken: -1,
     autoRent: false, tut: 0, earned: 0, best: 0, seen: 0, starDays: [0, 0], asked: {},
   };
@@ -71,14 +71,25 @@ export function newGame(seed = 1, name = 'Floorplay Tower'): State {
 
 // ---------------------------------------------------------------- geometry
 export const def = (u: Unit) => UNITS[u.t];
+/** Floors a building takes up. It stands on u.f and reaches topOf(u). */
+export const levels = (t: UnitType) => UNITS[t].floors ?? 1;
+type Placed = Pick<Unit, 't' | 'f'>;
+export const topOf = (u: Placed) => u.f + levels(u.t) - 1;
+export const onFloor = (u: Placed, f: number) => f >= u.f && f <= topOf(u);
+export const floorName = (t: UnitType, f: number) => (levels(t) > 1 ? `Floors ${f + 1} to ${f + levels(t)}` : `Floor ${f + 1}`);
+/** Floors between two buildings, counted from their nearest floors. */
+export const apart = (a: Placed, b: Placed) => Math.max(0, b.f - topOf(a), a.f - topOf(b));
+/** Would a building of this type, placed here, cover this space? */
+export const covers = (t: UnitType, p: { f: number; x: number }, f: number, x: number) => onFloor({ t, f: p.f }, f) && x >= p.x && x < p.x + UNITS[t].slots;
 export const overlap = (a: number, aw: number, b: number, bw: number) => a < b + bw && b < a + aw;
 export const inDoor = (x: number) => DOOR.includes(x);
 export const shaftOn = (h: Shaft, f: number) => f <= h.built && !(f === 0 && inDoor(h.x));
-export function isFree(s: State, f: number, x: number, w: number, ignore?: Unit): boolean {
+export function isFree(s: State, f: number, x: number, w: number, ignore?: Unit, tall = 1): boolean {
+  if (tall > 1) { for (let i = 0; i < tall; i++) if (!isFree(s, f + i, x, w, ignore)) return false; return true; }
   if (x < 0 || x + w > s.w || f < 0 || f >= s.floors) return false;
   if (f === 0 && DOOR.some((d) => d >= x && d < x + w)) return false;
   if (s.shafts.some((h) => h.x >= x && h.x < x + w && shaftOn(h, f))) return false;
-  return !s.units.some((u) => u !== ignore && u.f === f && overlap(u.x, def(u).slots, x, w));
+  return !s.units.some((u) => u !== ignore && onFloor(u, f) && overlap(u.x, def(u).slots, x, w));
 }
 export function gaps(s: State, f: number): { x: number; w: number }[] {
   const out: { x: number; w: number }[] = [];
@@ -90,12 +101,14 @@ export function gaps(s: State, f: number): { x: number; w: number }[] {
   }
   return out;
 }
-const sideBySide = (a: Unit, b: Unit) => a.f === b.f && (a.x + def(a).slots === b.x || b.x + def(b).slots === a.x);
-const stacked = (a: Unit, b: Unit) => Math.abs(a.f - b.f) === 1 && overlap(a.x, def(a).slots, b.x, def(b).slots);
+const sideBySide = (a: Unit, b: Unit) => apart(a, b) === 0 && (a.x + def(a).slots === b.x || b.x + def(b).slots === a.x);
+const stacked = (a: Unit, b: Unit) => apart(a, b) === 1 && overlap(a.x, def(a).slots, b.x, def(b).slots);
+/** Does this elevator stop at any floor of the building? */
+export const reaches = (h: Shaft, u: Placed) => topOf(u) >= h.lo && u.f <= h.hi;
 export const serves = (h: Shaft, f: number) => f === 0 || (f >= h.lo && f <= h.hi);
 
 // ---------------------------------------------------------------- happiness
-export const capacity = (h: Shaft) => (h.level * 1000) / (20 + 2 * h.hi + 3 * (h.hi - h.lo + 1));
+export const capacity = (h: Shaft) => ((h.op ? OPERATOR_BOOST : 1) * h.level * 1000) / (20 + 2 * h.hi + 3 * (h.hi - h.lo + 1));
 export const fullness = (h: Shaft) => h.load / capacity(h);
 const waitPenalty = (l: number) => (l <= 0.7 ? 0 : l <= 1 ? (l - 0.7) * 100 : 30 + (l - 1) * 100);
 export interface Access { score: number; shaft: Shaft | null; walk: number; wait: number }
@@ -103,14 +116,23 @@ export function access(s: State, u: Unit): Access {
   let best: Access = { score: STAIR_ACCESS[u.f] ?? 0, shaft: null, walk: 0, wait: 0 };
   const w = def(u).slots;
   for (const h of s.shafts) {
-    if (u.f < h.lo || u.f > h.hi || s.broken === h.id) continue;
+    if (!reaches(h, u) || s.broken === h.id) continue;
     const walk = 8 * Math.max(0, Math.max(0, u.x > h.x ? u.x - h.x : h.x - (u.x + w - 1)) - 2);
     const wait = waitPenalty(fullness(h));
     if (100 - walk - wait > best.score) best = { score: 100 - walk - wait, shaft: h, walk, wait };
   }
   return best;
 }
+/** Operators go to the fullest elevators. */
 function assignTrips(s: State) {
+  for (const h of s.shafts) h.op = false;
+  if (s.staff.op > 0) {
+    if (s.staff.op < s.shafts.length) loadTrips(s);
+    [...s.shafts].sort((a, b) => fullness(b) - fullness(a) || a.id - b.id).slice(0, s.staff.op).forEach((h) => { h.op = true; });
+  }
+  loadTrips(s);
+}
+function loadTrips(s: State) {
   for (const h of s.shafts) h.load = 0;
   for (const u of s.units.filter((q) => q.ten && q.f > 0).sort((a, b) => b.f - a.f || a.id - b.id)) {
     const a = access(s, u);
@@ -118,8 +140,11 @@ function assignTrips(s: State) {
   }
 }
 export const people = (s: State) => s.units.reduce((n, u) => n + (u.ten ? def(u).people : 0), 0);
+/** While everyone's happiness is worked out nothing moves, so customers are counted once. */
+let counting = false, counted: { s: State; c: { pool: number; need: number } } | undefined;
 export function customers(s: State, extra?: Unit): { pool: number; need: number } {
-  let pool = 15 * Math.min(5, s.star), need = 0, local = 0;
+  const memo = extra ? undefined : counted; if (memo && memo.s === s) return memo.c;
+  let pool = 15 * Math.min(5, s.star) + ROLES.promo.covers * s.staff.promo, need = 0, local = 0;
   for (const u of extra ? [...s.units, extra] : s.units) {
     const d = def(u);
     if (d.need) need += d.need;
@@ -128,12 +153,13 @@ export function customers(s: State, extra?: Unit): { pool: number; need: number 
   }
   pool += 0.6 * local;
   for (const e of s.effects) if (e.kind === 'customers') pool *= e.amount;
+  if (counting && !extra) counted = { s, c: { pool, need } };
   return { pool, need };
 }
 export function wantMet(s: State, u: Unit, w: Want): boolean {
   if (w.roof) return s.roof;
   if (w.access) return access(s, u).score >= w.access;
-  return s.units.some((v) => v !== u && w.types!.includes(v.t) && Math.abs(v.f - u.f) <= w.range!);
+  return s.units.some((v) => v !== u && w.types!.includes(v.t) && apart(v, u) <= w.range!);
 }
 function nearby(s: State, u: Unit, extra?: Unit): number {
   const d = def(u);
@@ -150,23 +176,27 @@ export function noise(s: State, u: Unit): NoiseSource[] {
   const out: NoiseSource[] = [];
   for (const v of s.units) {
     if (v === u || !def(v).noise || (fam === 'office' && def(v).family === 'office')) continue;
+    if (apart(u, v) > 1) continue;
     if (sideBySide(u, v) || stacked(u, v))
-      out.push({ label: `${def(v).name} ${v.f > u.f ? 'above' : v.f < u.f ? 'below' : 'next door'}`, unit: v, points: def(v).noise });
+      out.push({ label: `${def(v).name} ${v.f > topOf(u) ? 'above' : topOf(v) < u.f ? 'below' : 'next door'}`, unit: v, points: def(v).noise });
   }
   if (u.f === 0) out.push({ label: 'Street outside', points: 1 });
   if (fam === 'home')
     for (const h of s.shafts)
-      if (u.f >= h.lo && u.f <= h.hi && (h.x === u.x - 1 || h.x === u.x + def(u).slots)) out.push({ label: 'Elevator next door', points: 1 });
+      if (reaches(h, u) && (h.x === u.x - 1 || h.x === u.x + def(u).slots)) out.push({ label: 'Elevator next door', points: 1 });
   return out;
 }
+/** The share of the building the guards can look after, 0 to 1. */
+export const guarded = (s: State) => (s.staff.guard ? Math.min(1, (s.staff.guard * ROLES.guard.covers) / Math.max(1, people(s))) : 0);
 export const rentEffect = (rent: number) => (rent > 1 ? -(rent - 1) * 100 : (1 - rent) * 50);
 /** Happiness before the rent effect. Also fills in u.parts. */
 export function baseScore(s: State, u: Unit, extra?: Unit): number {
-  const n = noise(s, u).reduce((a, b) => a + b.points, 0) * (def(u).family === 'home' ? 20 : 10);
+  const n = noise(s, u).reduce((a, b) => a + b.points, 0) * (def(u).family === 'home' ? 20 : 10) * (1 - GUARD_QUIET * guarded(s));
   const p: Parts = (u.parts = { access: Math.max(0, access(s, u).score), quiet: Math.max(0, 100 - n), care: (s.clean + s.repair) / 2, nearby: nearby(s, u, extra) });
   let S = 0.25 * p.access + 0.2 * p.quiet + 0.2 * p.care + 0.35 * p.nearby;
   for (const v of s.units) if (v.reg && v !== u && sideBySide(u, v)) S += 3;
   if (u.ren) S += 5;
+  S += GUARD_MOOD * guarded(s);
   S = Math.min(100, S, Math.min(p.access, p.quiet, p.care) + 45);
   for (const e of s.effects) {
     if (e.kind === 'mood' && e.ids!.includes(u.id)) S += e.amount;
@@ -179,11 +209,13 @@ export const happyAt = (S: number, rent: number) => clamp(S + rentEffect(rent), 
 /** Recalculate elevators and everyone's happiness. Call after any change. */
 export function refresh(s: State) {
   assignTrips(s);
+  counting = true;
   for (const u of s.units) {
     if (def(u).family === 'amenity') continue;
     u.S = baseScore(s, u);
     u.H = happyAt(u.S, u.rent);
   }
+  counting = false; counted = undefined;
 }
 export function average(s: State): number {
   let a = 0, n = 0;
@@ -193,18 +225,40 @@ export function average(s: State): number {
 
 // ---------------------------------------------------------------- money
 /** The best rent boost an amenity nearby gives, as a share. */
-export const boostFor = (s: State, u: Unit) => s.units.reduce((n, v) => { const d = def(v); return d.boost && d.boost.family === def(u).family && Math.abs(v.f - u.f) <= d.range! ? Math.max(n, d.boost.share) : n; }, 0);
-export const market = (s: State, u: Unit) =>
-  (1 + boostFor(s, u)) * def(u).rent * (1 + 0.08 * (Math.min(s.star, 5) - 1)) * (def(u).family === 'shop' ? 1 : 1 + 0.01 * u.f);
-export const rentOf = (s: State, u: Unit, rent = u.rent) => market(s, u) * rent * (u.reg ? 1.1 : 1) * (u.ren ? 1.25 : 1);
-/** Repair jobs left for technicians after workshops have done theirs. */
-export const repairJobs = (s: State) => Math.max(0, s.units.reduce((n, u) => n + 1 + (def(u).jobs ?? 0) - (def(u).fixes ?? 0), 0) + 4 * s.shafts.reduce((n, h) => n + h.level, 0));
+export function boostFor(s: State, u: Unit, from = s.units): number {
+  let best = 0; const fam = def(u).family;
+  for (const v of from) { const b = UNITS[v.t].boost; if (b && b.family === fam && b.share > best && apart(v, u) <= UNITS[v.t].range!) best = b.share; }
+  return best;
+}
+/** The few units that raise rents. Pass them on when working out many rents at once. */
+export const boosters = (s: State) => s.units.filter((v) => UNITS[v.t].boost);
+export const market = (s: State, u: Unit, from = s.units) =>
+  (1 + boostFor(s, u, from)) * def(u).rent * (1 + 0.08 * (Math.min(s.star, 5) - 1)) * (1 + (def(u).sky ?? (def(u).family === 'shop' ? 0 : 0.01)) * u.f) * (def(u).family === 'shop' ? 1 + PROMOTER_RENT * s.staff.promo : 1);
+export const rentOf = (s: State, u: Unit, rent = u.rent, from = s.units) => market(s, u, from) * rent * (u.reg ? 1.1 : 1) * (u.ren ? 1.25 : 1);
+/** Work in the whole tower, before workshops and supply rooms help. */
+const allWork = (s: State, k: 'clean' | 'fix') => s.units.reduce((n, u) => n + workOf(u.t)[k], 0) + (k === 'fix' ? SHAFT_JOBS * s.shafts.reduce((n, h) => n + h.level, 0) : 0);
+/** How much of it those rooms do. They never do more than half: people do the rest. */
+export function helped(s: State, k: 'clean' | 'fix') {
+  const able = s.units.reduce((n, u) => n + ((k === 'fix' ? def(u).fixes : def(u).cleans) ?? 0), 0);
+  return Math.min(able, Math.floor(allWork(s, k) / 2));
+}
+/** What one more such room would add. */
+export const helpLeft = (s: State, k: 'clean' | 'fix') => Math.floor(allWork(s, k) / 2) - helped(s, k);
+/** Jobs left for technicians and cleaners. */
+export const repairJobs = (s: State) => allWork(s, 'fix') - helped(s, 'fix');
+export const cleanJobs = (s: State) => allWork(s, 'clean') - helped(s, 'clean');
+/** Which part of the building makes the most work for a cleaner or a technician. */
+export function mostWork(s: State, k: 'clean' | 'fix'): string {
+  const by: Record<string, number> = { homes: 0, offices: 0, shops: 0, 'comfort rooms': 0, elevators: k === 'fix' ? SHAFT_JOBS * s.shafts.reduce((n, h) => n + h.level, 0) : 0 };
+  for (const u of s.units) by[{ home: 'homes', office: 'offices', shop: 'shops', amenity: 'comfort rooms' }[def(u).family]] += workOf(u.t)[k];
+  return Object.entries(by).sort((a, b) => b[1] - a[1])[0][0];
+}
 export const loads = (s: State) => ({
-  cleaner: s.units.length / ROLES.cleaner.covers,
+  cleaner: cleanJobs(s) / ROLES.cleaner.covers,
   tech: repairJobs(s) / ROLES.tech.covers,
 });
 export function money(s: State) {
-  const income = s.units.reduce((n, u) => n + (u.ten ? rentOf(s, u) : 0), 0);
+  const from = boosters(s), income = s.units.reduce((n, u) => n + (u.ten ? rentOf(s, u, u.rent, from) : 0), 0);
   const units = s.units.reduce((n, u) => n + def(u).upkeep, 0);
   const lifts = SHAFT_UPKEEP * s.shafts.reduce((n, h) => n + h.level, 0);
   let building = s.floors * s.w + (s.roof ? ROOF_UPKEEP : 0);
@@ -406,7 +460,7 @@ const pay = (s: State, cost: number): Result => (s.cash < 0 ? no('You are in deb
 export function build(s: State, t: UnitType, f: number, x: number): Result {
   const d = UNITS[t];
   if (d.star > s.star) return no(`Opens at ${d.star} stars.`);
-  if (!isFree(s, f, x, d.slots)) return no("It doesn't fit there.");
+  if (!isFree(s, f, x, d.slots, undefined, levels(t))) return no("It doesn't fit there.");
   const p = pay(s, d.cost);
   if (!p.ok) return p;
   s.cash -= d.cost;
@@ -418,7 +472,7 @@ export function build(s: State, t: UnitType, f: number, x: number): Result {
 }
 export const moveCost = (u: Unit) => Math.round(def(u).cost * 0.1);
 export function move(s: State, u: Unit, f: number, x: number): Result {
-  if (!isFree(s, f, x, def(u).slots, u)) return no("It doesn't fit there.");
+  if (!isFree(s, f, x, def(u).slots, u, levels(u.t))) return no("It doesn't fit there.");
   if (f === u.f && x === u.x) return no('It is already there.');
   if (s.cash < moveCost(u)) return no(`Moving costs $${moveCost(u)}.`);
   s.cash -= moveCost(u); u.f = f; u.x = x;
@@ -500,7 +554,7 @@ export function addShaft(s: State, x: number): Result {
   for (const u of plan.inWay) {
     let best: [number, number, number] | null = null;
     for (let f = 0; f < s.floors; f++) for (let q = 0; q < s.w; q++)
-      if (isFree(s, f, q, def(u).slots)) { const d = Math.abs(f - u.f) * 3 + Math.abs(q - u.x); if (!best || d < best[0]) best = [d, f, q]; }
+      if (isFree(s, f, q, def(u).slots, undefined, levels(u.t))) { const d = Math.abs(f - u.f) * 3 + Math.abs(q - u.x); if (!best || d < best[0]) best = [d, f, q]; }
     if (best) { u.f = best[1]; u.x = best[2]; s.units.push(u); } else s.cash += refund(u);
   }
   refresh(s);
@@ -513,7 +567,7 @@ export function setRange(s: State, h: Shaft, lo: number, hi: number): Result {
   if (c) {
     const p = pay(s, c);
     if (!p.ok) return p;
-    if (s.units.some((u) => u.f > h.built && u.f <= hi && overlap(u.x, def(u).slots, h.x, 1))) return no('A unit is in the way higher up. Move it first.');
+    if (s.units.some((u) => topOf(u) > h.built && u.f <= hi && overlap(u.x, def(u).slots, h.x, 1))) return no('A unit is in the way higher up. Move it first.');
     s.cash -= c; h.built = hi;
   }
   h.lo = lo; h.hi = hi;
@@ -529,7 +583,7 @@ export function upgradeShaft(s: State, h: Shaft): Result {
   return yes;
 }
 export function removeShaft(s: State, h: Shaft): Result {
-  s.shafts = s.shafts.filter((q) => q !== h);
+  s.shafts = s.shafts.filter((q) => q !== h); s.staff.op = Math.min(s.staff.op, s.shafts.length);
   s.cash += (SHAFT_BASE + SHAFT_FLOOR * h.built) / 2;
   refresh(s);
   return yes;
@@ -548,6 +602,8 @@ export function hire(s: State, r: Role, n: 1 | -1): Result {
   if (ROLES[r].star > s.star) return no(`Opens at ${ROLES[r].star} stars.`);
   if (n > 0 && s.cash < 0) return no('You are in debt. Get back above $0 first.');
   if (r === 'mgr' && n > 0 && s.staff.mgr) return no('One manager is enough.');
+  if (r === 'op' && n > 0 && s.staff.op >= s.shafts.length) return no(s.shafts.length ? 'Every elevator has an operator already.' : 'Build an elevator first.');
+  if (r === 'promo' && n > 0 && s.staff.promo >= MAX_PROMOTERS) return no(`${MAX_PROMOTERS} promoters are enough.`);
   s.staff[r] = Math.max(0, s.staff[r] + n);
   if (!s.staff.mgr) s.autoRent = false;
   refresh(s);
@@ -572,9 +628,9 @@ export function away(s: State, minutes: number) {
 // ---------------------------------------------------------------- placement advice
 export interface Spot { f: number; x: number; value: number }
 export function spots(s: State, t: UnitType, moving?: Unit): Spot[] {
-  const w = UNITS[t].slots, out: Spot[] = [];
+  const w = UNITS[t].slots, tall = levels(t), out: Spot[] = [];
   for (let f = 0; f < s.floors; f++) for (const g of gapsIgnoring(s, f, moving)) for (let x = g.x; x + w <= g.x + g.w; x++) {
-    if (moving && moving.f === f && moving.x === x) continue;
+    if ((moving && moving.f === f && moving.x === x) || (tall > 1 && !isFree(s, f, x, w, moving, tall))) continue;
     out.push({ f, x, value: spotValue(s, t, f, x, moving) - (g.w - w === 1 ? 6 : x !== g.x && x + w !== g.x + g.w ? 12 : 0) });
   }
   return out;
@@ -602,13 +658,13 @@ export function disturbs(s: State, t: UnitType, f: number, x: number, moving?: U
 }
 export function pleases(s: State, t: UnitType, f: number, moving?: Unit): Unit[] {
   const ts = s.units;
-  return ts.filter((v) => v !== moving && WANTS[v.t]?.some((w) => w.types?.includes(t) && Math.abs(v.f - f) <= w.range! && !ts.some((q) => q !== v && q !== moving && w.types!.includes(q.t) && Math.abs(q.f - v.f) <= w.range!)));
+  return ts.filter((v) => v !== moving && WANTS[v.t]?.some((w) => w.types?.includes(t) && apart(v, { t, f }) <= w.range! && !ts.some((q) => q !== v && q !== moving && w.types!.includes(q.t) && apart(q, v) <= w.range!)));
 }
 /** Units whose rent this would raise, not counting any that already have as good a boost. */
 export function lifts(s: State, t: UnitType, f: number, moving?: Unit): Unit[] {
   const d = UNITS[t]; if (!d.boost) return [];
   const keep = s.units; s.units = keep.filter((v) => v !== moving);
-  const out = s.units.filter((v) => def(v).family === d.boost!.family && Math.abs(v.f - f) <= d.range! && boostFor(s, v) < d.boost!.share);
+  const out = s.units.filter((v) => def(v).family === d.boost!.family && apart(v, { t, f }) <= d.range! && boostFor(s, v) < d.boost!.share);
   s.units = keep;
   return out;
 }

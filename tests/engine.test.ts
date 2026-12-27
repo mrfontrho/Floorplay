@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as G from '../src/game/engine';
 import { check, play } from '../scripts/bot';
-import { UNITS, UNIT_TYPES, WANTS, floorCost, widenCost, type UnitType } from '../src/game/data';
+import { UNITS, UNIT_TYPES, WANTS, floorCost, widenCost, workOf, type UnitType } from '../src/game/data';
 
 const near = (a: number, b: number, d = 0.6) => assert.ok(Math.abs(a - b) <= d, `${a} should be about ${b}`);
 /** The mid-game tower from the plan: 7 floors, 9 wide, 2 stars. */
@@ -104,7 +104,7 @@ test('every star level opens at least three new kinds of building, of different 
     const ts = UNIT_TYPES.filter((t) => UNITS[t].star === star);
     assert.ok(ts.length >= 3, `${star} stars`); assert.ok(new Set(ts.map((t) => UNITS[t].slots)).size >= 3, `${star} stars widths`);
   }
-  for (const t of UNIT_TYPES) { const d = UNITS[t]; assert.ok(d.family === 'shop' ? d.need : d.family === 'amenity' ? d.range || d.fixes : d.easy || WANTS[t]?.length === 2, t); }
+  for (const t of UNIT_TYPES) { const d = UNITS[t]; assert.ok(d.family === 'shop' ? d.need : d.family === 'amenity' ? d.range || d.fixes || d.cleans : d.easy || WANTS[t]?.length === 2, t); }
 });
 /** An empty tower, five stars, with these units all let. */
 function tower(list: [UnitType, number, number][]) {
@@ -119,11 +119,42 @@ test('daycares and meeting hubs raise rents in reach, once, for their own family
   G.build(s, 'daycare', 3, 0); near(rent()[0] / a[0], 1.15, 0.001); assert.equal(G.lifts(s, 'daycare', 2).length, 0);
   G.build(s, 'hub', 2, 6); near(rent()[1] / a[1], 1.15, 0.001);
 });
-test('a workshop does a technician\'s work, and never leaves repairs undone when there are none', () => {
+test('homes make more repairs, offices more cleaning, and every building makes some work', () => {
+  for (const t of UNIT_TYPES) { const w = workOf(t), d = UNITS[t]; assert.ok(Number.isInteger(w.clean) && Number.isInteger(w.fix) && (w.clean + w.fix > 0 || d.fixes || d.cleans), t); }
+  for (const [a, b] of [['studio', 'clinic'], ['family', 'office'], ['pent', 'bigoffice']] as const) { assert.ok(workOf(a).fix > workOf(b).fix); assert.ok(workOf(a).clean < workOf(b).clean); }
+  const homes = tower(Array.from({ length: 10 }, (_, i): [UnitType, number, number] => ['family', i + 1, 0])), desks = tower(Array.from({ length: 10 }, (_, i): [UnitType, number, number] => ['office', i + 1, 0]));
+  assert.ok(G.loads(homes).tech > G.loads(desks).tech); assert.ok(G.loads(homes).cleaner < G.loads(desks).cleaner);
+  assert.equal(G.mostWork(homes, 'fix'), 'homes'); assert.equal(G.mostWork(desks, 'clean'), 'offices');
+});
+test('workshops and supply rooms do up to half of the work, and the crew does the rest', () => {
   const s = tower(Array.from({ length: 10 }, (_, i): [UnitType, number, number] => ['studio', i, 0]));
-  assert.equal(G.repairJobs(s), 10); G.build(s, 'data', 1, 6); assert.equal(G.repairJobs(s), 19);
-  G.build(s, 'workshop', 1, 4); assert.equal(G.repairJobs(s), 0);
-  s.repair = 80; G.endDay(s); assert.ok(s.repair > 80);
+  assert.equal(G.repairJobs(s), 20); G.build(s, 'data', 1, 6); assert.equal(G.repairJobs(s), 37); assert.equal(G.cleanJobs(s), 11);
+  G.build(s, 'workshop', 1, 4); G.build(s, 'supply', 1, 5); assert.equal(G.repairJobs(s), 19); assert.equal(G.cleanJobs(s), 6); assert.equal(G.helpLeft(s, 'fix'), 0);
+  s.staff.tech = s.staff.cleaner = 1; s.repair = s.clean = 80; G.endDay(s); assert.ok(s.repair > 80 && s.clean > 80);
+});
+test('a tall building fills every floor it stands on, and nothing else can', () => {
+  const s = tower([['town', 2, 0]]), [t] = s.units;
+  assert.equal(G.isFree(s, 2, 0, 1), false); assert.equal(G.isFree(s, 3, 1, 1), false); assert.ok(G.isFree(s, 4, 0, 1) && G.isFree(s, 1, 0, 1));
+  assert.ok(!G.build(s, 'studio', 3, 0).ok); assert.ok(!G.build(s, 'rocket', 1, 0).ok); assert.ok(!G.build(s, 'climb', 10, 8).ok, 'no room above the top floor');
+  assert.ok(G.build(s, 'club', 4, 0).ok); assert.ok(G.noise(s, t).some((n) => n.label === 'Nightclub above'));
+  assert.ok(G.build(s, 'pets', 3, 2).ok); assert.ok(G.noise(s, t).some((n) => n.label === 'Pet Shop next door'));
+  assert.ok(G.build(s, 'laundry', 6, 0).ok); assert.equal(G.wantMet(s, t, WANTS.town![0]), true, 'counted from its top floor');
+  assert.ok(G.spots(s, 'rocket').every((p) => G.isFree(s, p.f, p.x, 4, undefined, 3))); assert.ok(G.move(s, t, 7, 0).ok); assert.ok(G.isFree(s, 3, 0, 1)); check(s);
+});
+test('an elevator reaches a tall building from any of its floors, and moves it when in the way', () => {
+  const s = tower([['atelier', 7, 5]]), [u] = s.units; assert.equal(G.access(s, u).score, 0);
+  G.addShaft(s, 9); const h = s.shafts[0]; assert.ok(G.setRange(s, h, 8, 9).ok); assert.ok(G.access(s, u).score > 60);
+  assert.ok(G.addShaft(s, 6).ok); check(s); assert.equal(s.units.length, 1);
+});
+test('operators, promoters and guards do what they say', () => {
+  const s = tower([['bigoffice', 9, 0], ['bigoffice', 8, 0], ['bigoffice', 7, 0], ['cafe', 1, 0], ['studio', 1, 5], ['studio', 1, 7]]); s.staff.op = 0;
+  assert.ok(!G.hire(s, 'op', 1).ok); G.addShaft(s, 12); G.addShaft(s, 11); const cap = s.shafts.map((h) => G.capacity(h));
+  assert.ok(G.hire(s, 'op', 1).ok); assert.equal(s.shafts.filter((h) => h.op).length, 1); near(G.capacity(s.shafts.find((h) => h.op)!) / cap[s.shafts.findIndex((h) => h.op)], 1.3, 0.001);
+  G.hire(s, 'op', 1); assert.ok(!G.hire(s, 'op', 1).ok); G.removeShaft(s, s.shafts[0]); assert.equal(s.staff.op, 1);
+  const cafe = s.units[3], home = s.units[4], pool = G.customers(s).pool, rent = G.market(s, cafe), other = G.market(s, home), quiet = home.parts.quiet, happy = home.S;
+  G.hire(s, 'promo', 1); near(G.customers(s).pool - pool, 40); near(G.market(s, cafe) / rent, 1.05, 0.001); assert.equal(G.market(s, home), other);
+  for (let i = 0; i < 5; i++) G.hire(s, 'promo', 1); assert.equal(s.staff.promo, 3);
+  G.build(s, 'pets', 2, 5); assert.ok(home.parts.quiet < 100); const loud = 100 - home.parts.quiet; G.hire(s, 'guard', 1); near(100 - home.parts.quiet, loud / 2); assert.ok(quiet && happy);
 });
 test('storage and lofts ignore noise, a spa counts as a gym, and an aquarium brings customers', () => {
   const s = tower([['club', 2, 0], ['storage', 2, 4], ['loft', 3, 0], ['studio', 1, 0], ['pent', 5, 0]]), [, box, loft, studio, pent] = s.units;

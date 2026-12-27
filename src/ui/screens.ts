@@ -173,10 +173,10 @@ function run(what: string, el: HTMLElement) {
 }
 function fix(what: string, t: UnitType) {
   const s = app.s, sh = app.sheet, u = sh?.k === 'unit' ? s.units.find((q) => q.id === sh.id) : undefined;
-  if (what === 'access') { const h = s.shafts.find((q) => u && u.f >= q.lo && u.f <= q.hi); if (u?.f === 0) app.say('Nothing to fix. It is on the ground floor.'); else if (h) app.openLift(h); else if (s.shafts.length) app.openLift(s.shafts[s.shafts.length - 1]); else app.openBuild('lift', 'lift'); }
+  if (what === 'access') { const h = s.shafts.find((q) => u && G.reaches(q, u)); if (u?.f === 0) app.say('Nothing to fix. It is on the ground floor.'); else if (h) app.openLift(h); else if (s.shafts.length) app.openLift(s.shafts[s.shafts.length - 1]); else app.openBuild('lift', 'lift'); }
   else if (what === 'quiet') { app.close(); app.mode = 'quiet'; paint(); }
   else if (what === 'care') app.open({ k: 'staff' });
-  else if (what === 'want') { const f = u?.f ?? 0, i = UNITS[t]; app.openBuild(i.family as Tab, t); const q = app.placing; const best = q?.spots.filter((p) => { const r = i.range ?? 5; return Math.abs(p.f - f) <= r; })[0]; if (best) { app.place(best); paint(); } }
+  else if (what === 'want') { const f = u?.f ?? 0, i = UNITS[t]; app.openBuild(i.family as Tab, t); const q = app.placing; const best = q?.spots.filter((p) => { const r = i.range ?? 5; return G.apart({ t: t as UnitType, f: p.f }, u ?? { t: t as UnitType, f }) <= r; })[0]; if (best) { app.place(best); paint(); } }
   else if (what === 'roof') app.openBuild('amenity', 'roof');
   else if (what === 'people') app.say('More homes and offices mean more customers. So do more stars.');
   else app.say('Everything it wants is here already.');

@@ -101,12 +101,15 @@ export class TowerView {
     if (flights > 0 && bottomRow < 5) this.img(`stairs${flights}`, () => A.outsideStairs(flights), 30, flights * FLOOR + 20, -36, -flights * FLOOR - 20);
     const near = cam.z > 0.62;
     const beat = sc.calm ? 0 : Math.floor(sc.now / A.TIME.idle);
-    for (let f = bottomRow; f <= topRow; f++) this.floor(sc, f, night, beat, near);
+    for (let f = bottomRow; f <= topRow; f++) this.floor(sc, f, bottomRow, night, beat, near);
     this.shafts(sc, bottomRow, topRow, night, dt);
     // slabs over everything on a floor
     for (let f = bottomRow; f <= topRow; f++) {
       const y = -f * FLOOR - 6;
+      const through = s.units.filter((u) => u.f < f && G.topOf(u) >= f).sort((a, b) => a.x - b.x);
+      if (through.length) { c.save(); c.beginPath(); let from = -8; for (const u of through) { c.rect(from, y - 5, u.x * SLOT - from, 16); from = (u.x + UNITS[u.t].slots) * SLOT; } c.rect(from, y - 5, W + 8 - from, 16); c.clip(); }
       this.fade('beam' + W, n => A.beam(W + 12, n), W + 12, 12, -6, y - 3, night);
+      if (through.length) c.restore();
       for (const side of [0, 1]) {
         const edge = side ? W : -6;
         c.globalAlpha = night;
@@ -169,14 +172,16 @@ export class TowerView {
   private lit(u: G.Unit, h: number) {
     const fam = UNITS[u.t].family, k = (u.id * 37) % 10;
     if (u.t === 'data' || u.t === 'hotel') return true;
+    if (u.t === 'climb' || u.t === 'jungle') return h > 6 && h < 23;
     if (u.t === 'club') return h > 17 || h < 4;
+    if (u.t === 'arcade' || u.t === 'observe') return h > 10 || h < 2;
     if (u.t === 'kiosk' || u.t === 'bakery') return h > 5.5 && h < 20;
     if (fam === 'home') return h >= 17 || h < k * 0.25 || (h < 7.2 && h > 5.4 + k * 0.1);
     if (fam === 'office') return h > 7 && h < 18 + k * 0.35;
     if (fam === 'amenity') return h > 6 && h < 22;
     return u.t === 'shop' ? h > 7 && h < 21 : h > 7 && h < 23.6;
   }
-  private floor(sc: Scene, f: number, night: number, beat: number, near: boolean) {
+  private floor(sc: Scene, f: number, first: number, night: number, beat: number, near: boolean) {
     const { s } = sc, c = this.ctx, y = -(f + 1) * FLOOR, h = hourOf(s.t), l = this.cam.wx(-20), r = this.cam.wx(this.cam.w + 20);
     const drop = this.dropOf(sc, `f${f}`); if (drop !== null) { c.save(); c.translate(0, -drop * 90); c.globalAlpha = 1 - drop * 0.6; }
     if (f === 0) {
@@ -190,24 +195,25 @@ export class TowerView {
       else this.fade('empty' + g.w, (n) => A.emptyRoom(g.w, { night: n }), g.w * SLOT, ROOM, x, y, night);
     }
     for (const u of s.units) {
-      if (u.f !== f) continue;
-      const x = u.x * SLOT, w = UNITS[u.t].slots * SLOT;
+      // A tall building is drawn once, from its lowest floor on screen. Its slabs are left out further down.
+      if (f !== Math.max(u.f, first) || G.topOf(u) < f) continue;
+      const x = u.x * SLOT, w = UNITS[u.t].slots * SLOT, H = A.roomHeight(u.t), y = -(G.topOf(u) + 1) * FLOOR;
       if (x > r || x + w < l) continue;
-      if (sc.placing?.moving === u) { c.fillStyle = '#D8C3B4'; c.fillRect(x, y, w, ROOM); continue; }
+      if (sc.placing?.moving === u) { c.fillStyle = '#D8C3B4'; c.fillRect(x, y, w, H); continue; }
       const amenity = UNITS[u.t].family === 'amenity', empty = !u.ten && !amenity, lit = !empty && this.lit(u, h);
       const away = night > 0.5 && !lit && !empty;
       const frame = near && !empty && night < 0.5 && (beat + u.id) % 4 === 0 ? 1 : 0;
       const box = u.ten && u.days === 0, leak = !empty && s.repair < 45 && (u.id * 7 + s.day) % 6 === 0;
       const key = `${u.t}${u.look % 40}${u.look < 4 ? 'a' : ''}${empty ? 'e' : ''}${box ? 'b' : ''}${leak ? 'l' : ''}`;
       const born = this.dropOf(sc, `u${u.id}`);
-      if (born !== null) { c.save(); c.translate(x + w / 2, y + ROOM); const q = 1 - born; c.scale(1, 1 + Math.sin(q * Math.PI * 3) * 0.09 * born - born * 0.35); c.translate(-x - w / 2, -y - ROOM); }
-      const ok = this.fade(`${key}|${frame}${night > 0.01 ? (lit ? 'L' : 'D') : ''}`, (n) => A.room(u.t, { look: u.look, night: n, lit, frame, forRent: empty, boxes: box, leak, empty: n && away && UNITS[u.t].family !== 'home' }), w, ROOM, x, y, night);
-      if (!ok) { c.fillStyle = '#D8C3B4'; c.fillRect(x, y, w, ROOM); }
+      if (born !== null) { c.save(); c.translate(x + w / 2, y + H); const q = 1 - born; c.scale(1, 1 + Math.sin(q * Math.PI * 3) * 0.09 * born - born * 0.35); c.translate(-x - w / 2, -y - H); }
+      const ok = this.fade(`${key}|${frame}${night > 0.01 ? (lit ? 'L' : 'D') : ''}`, (n) => A.room(u.t, { look: u.look, night: n, lit, frame, forRent: empty, boxes: box, leak, empty: n && away && UNITS[u.t].family !== 'home' }), w, H, x, y, night);
+      if (!ok) { c.fillStyle = '#D8C3B4'; c.fillRect(x, y, w, H); }
       if (!empty && night < 1 && (u.id + f) % 3 !== 1) {
         const shift = Math.sin((sc.calm ? 0.4 : s.t) * 5) * 0.27;
         c.save();
         c.translate(x, y);
-        c.beginPath(); c.rect(0, 0, w, ROOM); c.clip();
+        c.beginPath(); c.rect(0, 0, w, H); c.clip();
         c.transform(1, 0, 0.55 + shift, 1, 0, 0);
         c.globalAlpha = (1 - night) * 0.19;
         c.fillStyle = '#FFF6A9';
@@ -218,8 +224,8 @@ export class TowerView {
       if (u.ren) { c.fillStyle = C.gold; c.fillRect(x + 1, y, w - 2, 2.2); }
       if (u.reg && u.ten) this.img('heart', () => A.heartBadge(), 12, 12, x + 4, y + 4);
       if (born !== null) c.restore();
-      if (empty) this.forRent(u, x, y, w);
-      c.fillStyle = mixHex('#AC5035', '#48214D', night); if (u.x > 0) c.fillRect(x - 1.3, y, 2.6, ROOM); if (u.x + UNITS[u.t].slots < s.w) c.fillRect(x + w - 1.3, y, 2.6, ROOM);
+      if (empty) this.forRent(u, x, y + (H - ROOM) / 2, w);
+      c.fillStyle = mixHex('#AC5035', '#48214D', night); if (u.x > 0) c.fillRect(x - 1.3, y, 2.6, H); if (u.x + UNITS[u.t].slots < s.w) c.fillRect(x + w - 1.3, y, 2.6, H);
     }
     if (drop !== null) c.restore();
   }
@@ -229,10 +235,11 @@ export class TowerView {
     return Math.pow(1 - p, 3);
   }
   private forRent(u: G.Unit, x: number, y: number, w: number) {
-    const m = x + w / 2, c = this.ctx;
-    this.box(m - 22, y + 17, 44, 15, 3, C.paper); this.text('For rent', m, y + 25, 10.5, C.frameShade);
-    this.box(m - 20, y + 36, 40, 5, 2.5, 'rgba(45,27,63,.25)');
-    const k = Math.min(1, u.fill / 100); if (k > 0.03) this.box(m - 20, y + 36, Math.max(5, 40 * k), 5, 2.5, u.H > 20 ? C.good : C.bad);
+    const m = x + w / 2, c = this.ctx, small = w < 40, r = small ? 10 : 20;
+    this.box(m - r - (small ? 1 : 2), y + (small ? 11 : 17), 2 * r + (small ? 2 : 4), small ? 22 : 15, 3, C.paper);
+    if (small) { this.text('For', m, y + 17.5, 9.5, C.frameShade); this.text('rent', m, y + 27, 9.5, C.frameShade); } else this.text('For rent', m, y + 25, 10.5, C.frameShade);
+    this.box(m - r, y + 36, 2 * r, 5, 2.5, 'rgba(45,27,63,.25)');
+    const k = Math.min(1, u.fill / 100); if (k > 0.03) this.box(m - r, y + 36, Math.max(5, 2 * r * k), 5, 2.5, u.H > 20 ? C.good : C.bad);
     c.globalAlpha = 1;
   }
 
@@ -258,7 +265,7 @@ export class TowerView {
       }
       car.at = Math.min(car.at, h.hi); car.to = Math.min(car.to, h.hi);
       c.save(); c.beginPath(); c.rect(x, -(Math.min(h.hi, h.built) + 1) * FLOOR, SLOT, (Math.min(h.hi, h.built) + 1) * FLOOR); c.clip();
-      this.fade('cab' + car.riders, (n) => A.cabin(car!.riders, { night: n }), SLOT, FLOOR, x, -(car.at + 1) * FLOOR, night);
+      this.fade('cab' + car.riders + (h.op ? 'o' : ''), (n) => A.cabin(car!.riders, { night: n }, h.op), SLOT, FLOOR, x, -(car.at + 1) * FLOOR, night);
       c.restore();
       if (broken) { this.box(x + 3, -(car.at + 0.62) * FLOOR, SLOT - 6, 15, 3, C.bad); this.text('Out', x + SLOT / 2, -(car.at + 0.5) * FLOOR, 10, '#fff'); }
     }
@@ -307,13 +314,15 @@ export class TowerView {
   }
   private staffing(sc: Scene, dt: number) {
     const { s } = sc, want: A.Walker[] = [];
-    for (const r of ['cleaner', 'tech', 'mgr'] as const) for (let i = 0; i < Math.min(4, s.staff[r]); i++) want.push(r);
+    for (const r of ['cleaner', 'tech', 'mgr', 'guard', 'promo'] as const) for (let i = 0; i < Math.min(4, s.staff[r]); i++) want.push(r);
     if (s.staff.desk) want.push('desk');
     this.staff.length = Math.min(this.staff.length, want.length);
+    // Nobody walks across the upper part of a tall building.
+    const whole = Array.from({ length: s.floors }, (_, f) => f).filter((f) => !s.units.some((u) => u.f < f && G.topOf(u) >= f));
     want.forEach((kind, i) => {
       let p = this.staff[i];
-      if (!p || p.kind !== kind || sc.now > p.until || p.f >= s.floors) {
-        const f = kind === 'desk' ? 0 : Math.floor(Math.random() * s.floors);
+      if (!p || p.kind !== kind || sc.now > p.until || !whole.includes(p.f)) {
+        const f = kind === 'desk' ? 0 : whole[Math.floor(Math.random() * whole.length)];
         p = this.staff[i] = { kind, look: 0, f, x: kind === 'desk' ? 3.4 * SLOT : 10 + Math.random() * (s.w * SLOT - 20), dir: Math.random() < 0.5 ? 1 : -1, until: sc.now + 9 + Math.random() * 9, speed: kind === 'desk' ? 0 : 10 };
       }
       const walking = p.speed > 0 && Math.sin(sc.now * 0.7 + i * 2) > -0.2;
@@ -334,13 +343,13 @@ export class TowerView {
   private overlay(sc: Scene, lo: number, hi: number) {
     const c = this.ctx;
     for (const u of sc.s.units) {
-      if (u.f < lo || u.f > hi) continue;
-      const x = u.x * SLOT, y = -(u.f + 1) * FLOOR, w = UNITS[u.t].slots * SLOT, v = this.score(sc, u);
-      if (!v) { c.fillStyle = 'rgba(45,27,63,.55)'; c.fillRect(x + 1.3, y, w - 2.6, ROOM); continue; }
+      if (G.topOf(u) < lo || u.f > hi) continue;
+      const x = u.x * SLOT, y = -(G.topOf(u) + 1) * FLOOR, w = UNITS[u.t].slots * SLOT, H = A.roomHeight(u.t), m = y + (H - ROOM) / 2, v = this.score(sc, u);
+      if (!v) { c.fillStyle = 'rgba(45,27,63,.55)'; c.fillRect(x + 1.3, y, w - 2.6, H); continue; }
       const tone: A.Mood = v.value >= 70 ? 'good' : v.value >= 60 ? 'ok' : 'bad';
-      c.globalAlpha = 0.72; c.fillStyle = { good: '#1E8A5A', ok: '#D99A14', bad: '#C8322B' }[tone]; c.fillRect(x + 1.3, y, w - 2.6, ROOM); c.globalAlpha = 1;
-      this.img('face' + tone, () => A.faceIcon(tone), 24, 24, x + w / 2 - 11, y + 6, 0.92);
-      this.text(v.text, x + w / 2, y + 44, 20, '#fff', { stroke: 'rgba(45,27,63,.55)' });
+      c.globalAlpha = 0.72; c.fillStyle = { good: '#1E8A5A', ok: '#D99A14', bad: '#C8322B' }[tone]; c.fillRect(x + 1.3, y, w - 2.6, H); c.globalAlpha = 1;
+      this.img('face' + tone, () => A.faceIcon(tone), 24, 24, x + w / 2 - 11, m + 6, 0.92);
+      this.text(v.text, x + w / 2, m + 44, w < 40 ? 13 : 20, '#fff', { stroke: 'rgba(45,27,63,.55)' });
     }
     if (sc.mode === 'access') for (const h of sc.s.shafts) { const p = Math.round(G.fullness(h) * 100), y = -(h.hi + 0.55) * FLOOR; this.box(h.x * SLOT - 6, y - 10, SLOT + 12, 20, 5, p > 100 ? C.bad : p > 70 ? C.goldShade : C.good); this.text(p + '%', h.x * SLOT + SLOT / 2, y + 1, 13, '#fff'); }
   }
@@ -349,7 +358,7 @@ export class TowerView {
     const ring = (x: number, y: number, w: number, h: number, color: string, lw = 3) => { this.box(x - 1.5, y - 1.5, w + 3, h + 3, 4, undefined, color, lw); };
     if (sc.selected !== null && !sc.placing) {
       const u = s.units.find((q) => q.id === sc.selected);
-      if (u) { const x = u.x * SLOT, y = -(u.f + 1) * FLOOR, w = UNITS[u.t].slots * SLOT; if (sc.dim) this.img(`sel${u.t}${u.look}${u.ten}`, () => A.room(u.t, { look: u.look, forRent: !u.ten && UNITS[u.t].family !== 'amenity' }), w, ROOM, x, y); ring(x, y, w, ROOM, C.gold, 3.4); }
+      if (u) { const x = u.x * SLOT, y = -(G.topOf(u) + 1) * FLOOR, w = UNITS[u.t].slots * SLOT, H = A.roomHeight(u.t); if (sc.dim) this.img(`sel${u.t}${u.look}${u.ten}`, () => A.room(u.t, { look: u.look, forRent: !u.ten && UNITS[u.t].family !== 'amenity' }), w, H, x, y); ring(x, y, w, H, C.gold, 3.4); }
     }
     if (sc.hint && !sc.placing) {
       const { f, x, w, label } = sc.hint, X = x * SLOT, y = -(f + 1) * FLOOR;
@@ -357,10 +366,10 @@ export class TowerView {
       c.fillStyle = C.gold; c.beginPath(); c.arc(X + (w * SLOT) / 2, y + 22, 9, 0, 7); c.fill(); this.text('+', X + (w * SLOT) / 2, y + 22.6, 17, C.ink, { font: 't' }); label.split('|').forEach((t, i) => this.text(t, X + (w * SLOT) / 2, y + 39 + i * 11, 11, C.ink));
     }
     if (sc.placing) {
-      const w = UNITS[sc.placing.t].slots * SLOT;
-      for (const p of sc.placing.spots) { const x = p.x * SLOT, y = -(p.f + 1) * FLOOR; if (sc.placing.at && p.f === sc.placing.at.f && p.x === sc.placing.at.x) continue; c.fillStyle = 'rgba(255,248,236,.2)'; c.fillRect(x + 2, y + 2, w - 4, ROOM - 4); c.save(); c.setLineDash([5, 4]); this.box(x + 2, y + 2, w - 4, ROOM - 4, 4, undefined, 'rgba(255,248,236,.75)', 1.6); c.restore(); }
+      const w = UNITS[sc.placing.t].slots * SLOT, H = A.roomHeight(sc.placing.t), up = G.levels(sc.placing.t);
+      for (const p of sc.placing.spots) { const x = p.x * SLOT, y = -(p.f + up) * FLOOR; if (sc.placing.at && p.f === sc.placing.at.f && p.x === sc.placing.at.x) continue; c.fillStyle = 'rgba(255,248,236,.2)'; c.fillRect(x + 2, y + 2, w - 4, H - 4); c.save(); c.setLineDash([5, 4]); this.box(x + 2, y + 2, w - 4, H - 4, 4, undefined, 'rgba(255,248,236,.75)', 1.6); c.restore(); }
       const a = sc.placing.at;
-      if (a) { const x = a.x * SLOT, y = -(a.f + 1) * FLOOR; const look = sc.placing.moving?.look ?? 0; this.img(`ghost${sc.placing.t}${look}`, () => A.room(sc.placing!.t, { look }), w, ROOM, x, y); ring(x, y, w, ROOM, sc.placing.good ? C.gold : '#FF9C8A', 3.6); }
+      if (a) { const x = a.x * SLOT, y = -(a.f + up) * FLOOR; const look = sc.placing.moving?.look ?? 0; this.img(`ghost${sc.placing.t}${look}`, () => A.room(sc.placing!.t, { look }), w, H, x, y); ring(x, y, w, H, sc.placing.good ? C.gold : '#FF9C8A', 3.6); }
     }
     if (sc.shaftAt !== null) {
       const x = sc.shaftAt * SLOT;
@@ -398,7 +407,7 @@ export class TowerView {
     for (const job of sc.jobs) if (Math.hypot(wx - job.x * SLOT, wy + job.f * FLOOR + 20) < r) return { f: job.f, x: Math.floor(job.x), job };
     const f = Math.floor(-wy / FLOOR), x = Math.floor(wx / SLOT);
     if (f < 0 || f >= s.floors || x < 0 || x >= s.w) return null;
-    const unit = s.units.find((u) => u.f === f && x >= u.x && x < u.x + UNITS[u.t].slots);
+    const unit = s.units.find((u) => G.covers(u.t, u, f, x));
     return { f, x, unit, shaft: s.shafts.find((h) => h.x === x && f <= h.built) };
   }
 }

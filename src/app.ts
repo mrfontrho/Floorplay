@@ -131,7 +131,8 @@ class App {
     const s = this.s; this.jobs = [];
     for (const kind of ['clean', 'repair'] as const) {
       if (!G.needsHand(s, kind)) continue;
-      const f = (s.day * 7 + (kind === 'clean' ? 0 : 3)) % s.floors, x = ((s.day * 5 + (kind === 'clean' ? 1 : 4)) % (s.w - 1)) + 0.8;
+      let f = (s.day * 7 + (kind === 'clean' ? 0 : 3)) % s.floors; const x = ((s.day * 5 + (kind === 'clean' ? 1 : 4)) % (s.w - 1)) + 0.8;
+      f = s.units.find((u) => G.covers(u.t, u, f, Math.floor(x)))?.f ?? f; // on the ground, not halfway up a tall building
       this.jobs.push({ kind, f, x });
     }
   }
@@ -182,7 +183,7 @@ class App {
   /** The player tapped an empty space: offer what they last chose if it fits there, or a sensible first choice. */
   buildAt(hit: { f: number; x: number }) {
     const last = this.lastBuild?.pick, first: UnitType = this.s.star > 1 ? 'family' : hit.f === 0 ? 'shop' : 'office';
-    const fits = !!last && last in UNITS && G.spots(this.s, last as UnitType).some((p) => p.f === hit.f && hit.x >= p.x && hit.x < p.x + UNITS[last as UnitType].slots);
+    const fits = !!last && last in UNITS && G.spots(this.s, last as UnitType).some((p) => G.covers(last as UnitType, p, hit.f, hit.x));
     const t = fits ? (last as UnitType) : first;
     this.openBuild(UNITS[t].family as Tab, t, hit);
   }
@@ -197,7 +198,7 @@ class App {
     if (what === 'lift') { const x = this.shaftColumns()[0]; this.shaftAt = x ?? null; if (x !== undefined) this.view.cam.go({ y: this.view.cam.clampY(this.view.cam.floorY(Math.min(2, this.s.floors - 1), this.view.cam.z, 0.24)) }); }
     else if (what in UNITS) {
       const t = what as UnitType, spots = G.spots(this.s, t).sort((a, b) => b.value - a.value);
-      const at = (near && spots.find((p) => p.f === near.f && near.x >= p.x && near.x < p.x + UNITS[t].slots)) || spots[0] || null;
+      const at = (near && (spots.find((p) => p.f === near.f && G.covers(t, p, near.f, near.x)) ?? spots.find((p) => G.covers(t, p, near.f, near.x)))) || spots[0] || null;
       this.placing = { t, at: null, spots, good: true }; if (at) this.place(at);
     }
     this.redraw(); this.paint();
@@ -210,7 +211,7 @@ class App {
   /** Is the chosen space a good one? Asked again as time passes. */
   private judge() {
     const q = this.placing; if (!q?.at) return; const { f, x } = q.at;
-    q.good = UNITS[q.t].family === 'amenity' ? !!UNITS[q.t].fixes || G.pleases(this.s, q.t, f, q.moving).length + G.lifts(this.s, q.t, f, q.moving).length > 0 : G.ghost(this.s, q.t, f, x, q.moving).H >= 60;
+    q.good = UNITS[q.t].family === 'amenity' ? !!UNITS[q.t].fixes || !!UNITS[q.t].cleans || G.pleases(this.s, q.t, f, q.moving).length + G.lifts(this.s, q.t, f, q.moving).length > 0 : G.ghost(this.s, q.t, f, x, q.moving).H >= 60;
   }
   /** An untouched rent draft follows the real rent, which a manager may change while the screen is open. */
   private follow() {
@@ -228,8 +229,8 @@ class App {
   }
   confirmPlace() {
     const q = this.placing; if (!q?.at) return; const { f, x } = q.at, t = q.t;
-    if (q.moving) { const u = q.moving; if (this.act(() => G.move(this.s, u, f, x), { done: `Moved to floor ${f + 1}.`, undo: true, sfx: 'build' })) this.close(); return; }
-    if (this.act(() => G.build(this.s, t, f, x), { done: `${UNITS[t].name} built on floor ${f + 1}.`, undo: true, sfx: 'build' })) { this.born.set(`u${this.s.units[this.s.units.length - 1].id}`, this.now()); this.close(); }
+    if (q.moving) { const u = q.moving; if (this.act(() => G.move(this.s, u, f, x), { done: `Moved to ${G.floorName(t, f).toLowerCase()}.`, undo: true, sfx: 'build' })) this.close(); return; }
+    if (this.act(() => G.build(this.s, t, f, x), { done: `${UNITS[t].name} built on ${G.floorName(t, f).toLowerCase()}.`, undo: true, sfx: 'build' })) { this.born.set(`u${this.s.units[this.s.units.length - 1].id}`, this.now()); this.close(); }
   }
   addFloor() {
     if (this.act(() => G.addFloor(this.s), { done: `Floor ${this.s.floors + 1} added.`, undo: true, sfx: 'floor' })) { this.born.set(`f${this.s.floors - 1}`, this.now()); if (this.sheet) this.close(); this.view.cam.floors = this.s.floors; this.view.cam.go({ y: this.view.cam.clampY(this.view.cam.floorY(this.s.floors - 1, this.view.cam.z, 0.45)) }); }

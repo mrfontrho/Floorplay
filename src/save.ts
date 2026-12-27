@@ -13,7 +13,8 @@ export function read(text: string): State {
   if (!raw || typeof raw !== 'object' || raw.v !== 1) throw Error('This is not a Floorplay save.');
   for (const k of ['cash', 'day', 'star', 'w', 'floors', 't', 'clean', 'repair', 'nextId', 'loan'] as const) if (!num(raw[k])) throw Error('This save is damaged.');
   if (raw.floors < 1 || raw.floors > 30 || ![7, 9, 11, 14].includes(raw.w) || raw.star < 1 || raw.star > 6 || !Array.isArray(raw.units) || !Array.isArray(raw.shafts) || raw.shafts.length > 4) throw Error('This save is damaged.');
-  const s: State = { ...base, ...raw };
+  // Jobs that did not exist when the tower was saved start with nobody hired.
+  const s: State = { ...base, ...raw, staff: { ...base.staff, ...raw.staff } };
   for (const u of s.units) if (!UNITS[u.t] || !num(u.f) || !num(u.x) || !num(u.rent) || !num(u.id)) throw Error('This save is damaged.');
   for (const h of s.shafts) if (!num(h.x) || !num(h.lo) || !num(h.hi) || !num(h.built) || !num(h.level)) throw Error('This save is damaged.');
   for (const r of Object.keys(ROLES) as (keyof typeof ROLES)[]) if (!num(s.staff?.[r])) throw Error('This save is damaged.');

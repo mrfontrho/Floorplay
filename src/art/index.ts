@@ -12,11 +12,13 @@ import { bigoffice, office, standbyScreens } from './rooms/offices';
 import { cafe, cinema, rest, shop } from './rooms/shops';
 import { gym, laundry, lounge } from './rooms/comfort';
 import { aquarium, bakery, club, data, daycare, hotel, hub, kiosk, loft, mansion, shared, spa, storage, tv, workshop } from './rooms/more';
+import { arcade, clinic, jewel, micro, observe, pets, photo, solo, supply, sushi } from './rooms/small';
+import { atelier, climb, jungle, market, rocket, town } from './rooms/tall';
 import { boxes, closet, door1, door2, empty, leak, night } from './rooms/other';
 import { crane, garden, roof, stairs } from './exterior';
 import { car, cell } from './shaft';
 import { block, city, cloud, street, sun } from './scenery';
-import { cleaner, desk, fault, manager, mess, tech } from './workers';
+import { cleaner, desk, fault, guard, manager, mess, operator, promoter, tech } from './workers';
 import { I, coin, face, pin, star, type Mood } from './icons';
 
 export { C, SKY, SLOT, FLOOR, ROOM, TIME, type Hour } from './tokens';
@@ -33,6 +35,9 @@ export const ROOMS: Record<UnitType, { draw: (version: number) => string; versio
   daycare: { draw: daycare, versions: 1 }, club: { draw: club, versions: 2 }, hotel: { draw: hotel, versions: 2 },
   hub: { draw: hub, versions: 1 }, spa: { draw: spa, versions: 1 }, tv: { draw: tv, versions: 2 },
   data: { draw: data, versions: 1 }, aquarium: { draw: aquarium, versions: 1 }, mansion: { draw: mansion, versions: 1 },
+  micro: { draw: micro, versions: 2 }, solo: { draw: solo, versions: 2 }, supply: { draw: supply, versions: 1 }, photo: { draw: photo, versions: 2 }, jewel: { draw: jewel, versions: 2 },
+  pets: { draw: pets, versions: 2 }, clinic: { draw: clinic, versions: 2 }, arcade: { draw: arcade, versions: 2 }, sushi: { draw: sushi, versions: 2 }, observe: { draw: observe, versions: 1 },
+  town: { draw: town, versions: 2 }, market: { draw: market, versions: 2 }, atelier: { draw: atelier, versions: 2 }, climb: { draw: climb, versions: 2 }, jungle: { draw: jungle, versions: 1 }, rocket: { draw: rocket, versions: 1 },
 };
 export interface RoomOptions extends Setting {
   look?: number;
@@ -40,13 +45,18 @@ export interface RoomOptions extends Setting {
   lit?: boolean;
   forRent?: boolean; boxes?: boolean; leak?: boolean;
 }
+/** How high a building's picture is: 62 for one floor, 130 for two, 198 for three. */
+export const roomHeight = (t: UnitType) => ROOM + ((UNITS[t].floors ?? 1) - 1) * FLOOR;
 export function room(t: UnitType, o: RoomOptions = {}): string {
-  const w = UNITS[t].slots * SLOT, r = ROOMS[t], look = o.look ?? 0;
-  return picture(w, ROOM, () => {
-    let s = o.forRent ? (UNITS[t].family === 'shop' ? r.draw(look % r.versions) + R(0, 0, w, ROOM, '#D8C3B4', 0, { opacity: 0.55 }) : empty(w)) : r.draw(look % r.versions);
-    if (o.boxes) s += boxes(w - 14, w > 60 ? 3 : 2);
-    if (o.leak) s += leak(w * 0.4);
-    if (o.night) s += night(w, !!o.lit);
+  const w = UNITS[t].slots * SLOT, h = roomHeight(t), tall = h > ROOM, r = ROOMS[t], look = o.look ?? 0;
+  // Decorations made for one floor: put on the lowest one, or stretched over all of them.
+  const low = (c: string) => (tall ? G(0, h - ROOM, c) : c), over = (c: string) => (tall ? `<g transform="scale(1 ${(h / ROOM).toFixed(4)})">${c}</g>` : c);
+  const bare = () => (tall ? R(0, 0, w, h, '#B99A86') : '') + Array.from({ length: UNITS[t].floors ?? 1 }, (_, i) => (tall ? G(0, i * FLOOR, empty(w)) : empty(w))).join('');
+  return picture(w, h, () => {
+    let s = o.forRent ? (UNITS[t].family === 'shop' ? r.draw(look % r.versions) + R(0, 0, w, h, '#D8C3B4', 0, { opacity: 0.55 }) : bare()) : r.draw(look % r.versions);
+    if (o.boxes) s += low(boxes(w - 14, w > 60 ? 3 : 2));
+    if (o.leak) s += low(leak(w * 0.4));
+    if (o.night) s += over(night(w, !!o.lit));
     if (o.night && !o.lit && !o.forRent && (t === 'office' || t === 'bigoffice'))
       s += standbyScreens(t === 'office' ? 2 : 3);
     return s;
@@ -57,8 +67,8 @@ export const closetRoom = (o: Setting = {}) => picture(SLOT, ROOM, () => closet(
 export const emptyRoom = (slots: number, o: Setting = {}) => picture(slots * SLOT, ROOM, () => empty(slots * SLOT) + (o.night ? night(slots * SLOT, false) : ''), o);
 export const shaftCell = (kind: 'bay' | 'skip') => picture(SLOT, FLOOR, () => cell(kind));
 /** An elevator car with 0 to 3 passengers. */
-export const cabin = (riders: number, o: Setting = {}) =>
-  picture(SLOT, FLOOR, () => car(Array.from({ length: riders }, (_, i) => man([14, 9, 19][i], 55.5, { s: i + 1, h: ['short', 'bun', 'afro'][i], hc: C.ink, t: [C.frame, C.teal, C.violet][i], b: C.ink, z: riders > 1 ? 0.86 : 1 })).join('')), o);
+export const cabin = (riders: number, o: Setting = {}, crew = false) =>
+  picture(SLOT, FLOOR, () => car(Array.from({ length: riders }, (_, i) => man([14, 9, 19][i], 55.5, { s: i + 1, h: ['short', 'bun', 'afro'][i], hc: C.ink, t: [C.frame, C.teal, C.violet][i], b: C.ink, z: riders > 1 ? 0.86 : 1 })).join('') + (crew ? G(22, 55.5, operator(), 0.86) : '')), o);
 /** Roof line with the elevator huts. The picture is 24 wider than the tower and 74 tall; the roof slab sits at the bottom. */
 export const roofTop = (slots: number, huts: number[], tank: number | null, hasGarden: boolean, o: Setting = {}) =>
   picture(slots * SLOT + 24, 74, () => roof(12, 72, { slots, shafts: huts, tank }) + (hasGarden ? G(0, 72, garden(12 + 24, 12 + slots * SLOT - 24, huts.length ? 12 + (Math.max(...huts) + 3.4) * SLOT : undefined)) : ''), o);
@@ -71,11 +81,11 @@ export const sunArt = (hour: Hour) => picture(60, 60, () => sun(hour));
 export const streetArt = (hour: Hour) => picture(480, 100, () => street(hour));
 export const neighbors = (side: 1 | -1, o: Setting = {}) => picture(300, 170, () => G(0, 10, block(side)), o);
 
-export type Walker = 'cleaner' | 'tech' | 'desk' | 'mgr' | 'visitor' | 'child';
+export type Walker = 'cleaner' | 'tech' | 'desk' | 'mgr' | 'op' | 'promo' | 'guard' | 'visitor' | 'child';
 export const WALKER_W = 34, WALKER_H = 36;
 /** A person seen on the street or at work, feet at the bottom middle. */
 export const walker = (kind: Walker, look = 0, step: 0 | 1 = 0) =>
-  picture(WALKER_W, WALKER_H, () => G(15, 35, kind === 'cleaner' ? cleaner() : kind === 'tech' ? tech() : kind === 'desk' ? desk() : kind === 'mgr' ? manager() : (kind === 'child' ? kid : man)(0, 0, { pose: step ? 'walk' : 'stand' })), { people: look + 1 });
+  picture(WALKER_W, WALKER_H, () => G(15, 35, kind === 'cleaner' ? cleaner() : kind === 'tech' ? tech() : kind === 'desk' ? desk() : kind === 'mgr' ? manager() : kind === 'op' ? operator() : kind === 'promo' ? promoter() : kind === 'guard' ? guard() : (kind === 'child' ? kid : man)(0, 0, { pose: step ? 'walk' : 'stand' })), { people: look + 1 });
 export const job = (kind: 'clean' | 'repair') => picture(34, 30, () => G(17, 29, kind === 'clean' ? mess() : fault()));
 
 export type IconName = keyof typeof I;

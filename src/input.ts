@@ -1,5 +1,6 @@
 /** Touch, mouse and keyboard on the tower. */
 import { app } from './app';
+import * as G from './game/engine';
 import { UNITS } from './game/data';
 import * as sound from './sound';
 export function listen(el: HTMLCanvasElement) {
@@ -47,10 +48,10 @@ function tap(x: number, y: number, twice: boolean) {
   const cam = app.view.cam, hit = app.view.hit(app.scene(), x, y);
   if (app.placing) {
     if (!hit) return;
-    const w = UNITS[app.placing.t].slots, spots = app.placing.spots.filter((p) => p.f === hit.f && hit.x >= p.x && hit.x < p.x + w);
+    const w = UNITS[app.placing.t].slots, t = app.placing.t, spots = app.placing.spots.filter((p) => G.covers(t, p, hit.f, hit.x));
     if (!spots.length) { sound.play('no'); return; }
     // The spot whose middle is nearest the finger.
-    spots.sort((a, b) => Math.abs(a.x + w / 2 - hit.x - 0.5) - Math.abs(b.x + w / 2 - hit.x - 0.5)); sound.play('tap'); app.place(spots[0]); app.paint(); return;
+    spots.sort((a, b) => Math.abs(a.f - hit.f) - Math.abs(b.f - hit.f) || Math.abs(a.x + w / 2 - hit.x - 0.5) - Math.abs(b.x + w / 2 - hit.x - 0.5)); sound.play('tap'); app.place(spots[0]); app.paint(); return;
   }
   if (app.shaftAt !== null) { if (hit && app.shaftColumns().includes(hit.x)) { app.shaftAt = hit.x; sound.play('tap'); app.redraw(); app.paint(); } return; }
   if (app.sheet) { app.close(); return; }

@@ -159,15 +159,20 @@ Then add or subtract the rent effect. Example above: Access 70, Quiet 60, Care 8
 
 | Role | Wage per day | Looks after | If short-staffed | Star |
 |---|---|---|---|---|
-| **Cleaner** | $100 | 14 units | Cleanliness drops up to 12 a day | 1 |
-| **Technician** | $140 | 20 jobs (a unit is 1, an elevator is 4 per level) | Repair drops up to 12 a day. Below 40, elevators can break for a day | 1 |
+| **Cleaner** | $100 | 30 cleaning jobs | Cleanliness drops up to 12 a day | 1 |
+| **Technician** | $140 | 40 repair jobs | Repair drops up to 12 a day. Below 40, elevators can break for a day | 1 |
 | **Front Desk** | $120 | 120 people | Nothing bad. Fully staffed, empty units fill 50% faster | 3 |
 | **Manager** | $250 | Whole tower, one only | Nothing bad. Better income while closed; can hold rents at "highest that keeps people happy" | 3 |
+| **Elevator Operator** | $70 | One elevator, always the fullest | Nothing bad. That elevator carries 30% more | 2 |
+| **Promoter** | $90 | Three at most | Nothing bad. 40 more customers, and shops pay 5% more | 2 |
+| **Security Guard** | $120 | 100 people | Nothing bad. Noise bothers tenants half as much, and everyone is 3 happier | 4 |
+
+**What a building asks of the crew depends on its kind.** Homes mostly need repairs (per slot and floor: 0.4 cleaning, 1 repair), offices mostly need cleaning (1 and 0.4), shops some of both (0.8 and 0.6). Some have their own numbers: food places and hotels are dirty, arcades, data centers and aquariums break a lot, storage needs hardly anything. Each elevator level adds 8 repair jobs. Workshops and supply rooms can do up to half of the work; people do the rest. The Build menu shows both numbers before you pay, and the staff sheet says where most of the work comes from.
 
 - Workers have names and faces, pick their own jobs, and need no scheduling. The player decides **how many**.
 - When fully staffed, cleanliness and repair recover 15 a day.
 - **You can help.** Tapping messes and repairs does the work of half a cleaner and half a technician, which covers the opening floors. At most 3 things to tap show at once.
-- The staff sheet shows cover, for example "Cleaner: 14 of 20 units", with one button to hire.
+- The staff sheet shows cover, for example "Cleaner: 24 of 30 cleaning jobs", with one button to hire.
 - Hiring is instant. Letting someone go is free.
 
 ## 9. Progression
@@ -180,7 +185,7 @@ All targets must hold for 3 days in a row. Stars are never taken away.
 | 3 | 50 | 65 | 9 | Laundry | Corner Condo, Big Office, Restaurant, Gym, Front Desk, Manager, Renovate, 11 wide, 16 floors | $3,000 |
 | 4 | 95 | 70 | 15 | Garden Lounge | Penthouse, Cinema, Roof Garden, 14 wide, 24 floors | $10,000 |
 | 5 | 190 | 75 | 22 | Gym, Roof Garden | 30 floors, the final goal | $30,000 |
-| **Skyline Crown** | 280 | 75 | 30 | 14 wide | Crown on the roof, special postcard, free play | |
+| **Skyline Crown** | 265 | 75 | 30 | 14 wide | Crown on the roof, special postcard, free play | |
 
 **Events:** about one every 6 days, one at a time, only while playing. Never during the first 10 days.
 
@@ -194,6 +199,29 @@ All targets must hold for 3 days in a row. Stars are never taken away.
 | Good neighbor | A Regular asks for a small favour and gives a gift in return |
 
 **Late game (4 and 5 stars):** Penthouses, Renovate, a fourth elevator, re-zoning and turning tenants into Regulars. **Endgame:** the five-star ceremony, then the climb from 22 to 30 floors for the Skyline Crown. After that, free play with medals (all Regulars, 90 happiness, no elevator over 70%). A second building comes after version 1.
+
+### Tall and small buildings, added after play feedback
+
+A tall building stands on two or three floors, needs all of them free, and touches neighbors on every one. An elevator that stops at any of its floors serves it.
+
+| Star | Building | Slots x floors | What is different about it | Cleaning / repair jobs |
+|---|---|---|---|---|
+| 1 | Micro Loft | 1 x 1 | The smallest home there is. Wants a laundry within 3 floors and a shop or café within 5. | 1 / 1 |
+| 1 | Pet Shop | 2 x 1 | Pays more than a Corner Shop, but it barks. Needs 10 customers. | 3 / 1 |
+| 1 | Townhouse | 2 x 2 | A home with its own stairs. Wants a laundry within 3 floors and a shop or café within 5. | 2 / 4 |
+| 2 | Dentist | 2 x 1 | Its patients bring 6 customers for your shops. Wants a shop or café within 5 floors and very easy access. | 3 / 1 |
+| 2 | Market Hall | 3 x 2 | Tenants count it as both a shop and a café. Needs 34 customers. | 8 / 3 |
+| 2 | Solo Office | 1 x 1 | One desk and big plans. Wants a shop or café within 5 floors and very easy access. | 1 / 1 |
+| 2 | Supply Room | 1 x 1 | Does 30 cleaning jobs, as much as a cleaner, for less than half the wage. | 0 / 0 |
+| 3 | Arcade | 2 x 1 | High rent for its size, and very loud. Needs 22 customers. | 1 / 4 |
+| 3 | Climbing Gym | 2 x 3 | Earns rent and pleases homes within 5 floors, like a gym does. Needs 26 customers. | 3 / 5 |
+| 3 | Design Studio | 4 x 2 | Houses more people than any other building. Wants a café or restaurant within 5 floors and very easy access. | 8 / 3 |
+| 3 | Photo Booth | 1 x 1 | Small, but it brings 10 customers and needs only 6. | 1 / 2 |
+| 4 | Indoor Jungle | 3 x 2 | Homes within 5 floors pay 20% more rent. Also counts as a garden lounge. | 6 / 3 |
+| 4 | Jeweler | 1 x 1 | The best rent a single slot can earn. Needs 12 customers. | 1 / 1 |
+| 4 | Sushi Bar | 2 x 1 | Tenants count it as a restaurant, at half the width and far less noise. Needs 18 customers. | 3 / 1 |
+| 5 | Observatory | 2 x 1 | Rent rises 3% with every floor, so build it high. Needs 20 customers and brings 30. | 1 / 3 |
+| 5 | Space Museum | 4 x 3 | A real rocket, three floors tall. Needs 90 customers and brings 120. | 6 / 10 |
 
 ### Building types added after play feedback
 
